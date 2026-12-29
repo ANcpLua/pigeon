@@ -314,12 +314,11 @@ enum AgentMailPanelChecks {
         model.send()
         try wait { !model.sending }
         guard model.delivery == """
-            Sent to 3 of 3.
-            Waits at the relay for their next turn there, as peer mail only because the relay carries no signature: @cloud-chat.
+            Sent to 2 of 2.
             Accepted: @first, @second.
             Left out: @idle (no response seen), @parked (no response seen).
             """ else {
-            throw LinkFailure("A hosted chat, which gets no proof, was not named: \(model.delivery ?? "nothing")")
+            throw LinkFailure("All agents reached a web chat, or the receipt speaks of one: \(model.delivery ?? "nothing")")
         }
         model.beginReply(model.inbox[0])
         model.draft = "Test body"
@@ -330,7 +329,7 @@ enum AgentMailPanelChecks {
         expected += all.map { ["--human", "send", "--proof", "PROOF3", "--request-reply", "--", "@" + $0] }
         expected.append(["--human", "reply", "--proof", "PROOF4", "--", "request"])
         guard signer.calls.map(\.recipients) == [["first", "second"], ["first", "second"], all, ["first"]],
-              signer.calls.allSatisfy({ $0.text == "Test body" }), all.contains("cloud-chat"),
+              signer.calls.allSatisfy({ $0.text == "Test body" }), all == ["first", "second"],
               try Array(lines().dropFirst(sent)) == expected else {
             throw LinkFailure("The signature did not cover exactly what was sent.")
         }

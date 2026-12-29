@@ -122,6 +122,15 @@ enum AnswerAllChecks {
         MailCleared.save(kept, to: settings?.defaults ?? .standard)
         try check(kept.elsewhere == ["cloud:s-far": 3] && MailCleared.load(from: settings?.defaults ?? .standard) == kept, "the moment is not kept: \(kept)")
 
+        // Web chats are not in the list. One that a button names is there, ticked, while its text is.
+        func hosted() -> Bool { again.recipients.contains { $0.harnessKind == .cloud } }
+        try check(!hosted() && !again.audience.leftOut.contains { $0.peer.harnessKind == .cloud }, "a web chat is in the list, or named as left out")
+        again.write(to: nil, orFirst: "claude-cloud-07", beginning: "Help with this item.", whole: true)
+        try check(hosted() && again.selection == ["claude-cloud-07"] && again.canSend, "a button for a web chat ticks \(again.selection)")
+        again.draft = ""
+        again.selection = []
+        try check(!hosted(), "a web chat stays in the list after its text is gone")
+
         // The line in the page: where it is from the start, where it is put, and how far it goes.
         let heights = [0, 0.5, 0.01, 0.99].map { PageLine.upper(of: 900, share: $0) }
         try check(heights == [378, 450, 250, 600], "the line in the page stands at \(heights)")

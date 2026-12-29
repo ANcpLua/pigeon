@@ -101,7 +101,7 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
     static func takeOver(from old: UserDefaults, to new: UserDefaults) {
         let done = "TookOverFromVitals"
         guard !new.bool(forKey: done) else { return }
-        for key in ["AgentMailSkipWeb", MailQueueModel.lockedKey, "NSWindow Frame MessagesPanel"] where new.object(forKey: key) == nil {
+        for key in [MailQueueModel.lockedKey, "NSWindow Frame MessagesPanel"] where new.object(forKey: key) == nil {
             if let value = old.object(forKey: key) { new.set(value, forKey: key) }
         }
         new.set(true, forKey: done)

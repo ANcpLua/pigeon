@@ -14,28 +14,28 @@ folder, how long it has been idle, and a word with a shape of its own:
 | ▶ **Works** | it is in a turn and reads a message with its next step |
 | 🔔 **Asleep**, *Mail wakes it* | a message starts a turn |
 | 🌙 **Asleep**, *Reads it with its next message* | nothing wakes it, such as a session of Claude.app. It is not dead |
-| ☁ **Cloud** | a web or cloud chat, which reads its mail at its next turn there |
+| ☁ **Cloud** | a web or cloud chat, which reads its mail at its next turn there. It stands here only while you write to it about a mail |
 | ⊘ **Ended** | it takes no mail. It stands under **Left out** |
 
 Select one or several, or choose
 **All agents**, which mails every agent under **Can be reached** directly, idle ones included.
 Only an agent that agent-mail can deliver to stands there, and each row says how the mail gets to
 it: a working agent reads it at its next step, **Mail wakes it** for an idle one with a waiter,
-**Reads it with its next message** for an idle one that nothing wakes, such as a session of
-Claude.app, and **Reads it at its next turn there** for a web or cloud chat, whose mail waits at
-the relay. Three filters, all on at first, decide who else is left out:
+and **Reads it with its next message** for an idle one that nothing wakes, such as a session of
+Claude.app. Two filters, both on at first, decide who else is left out:
 **Ignore subagents** leaves out agy chats that run as another chat's subagent, and
 **Ignore agents on this Mac without a response for 60 min or more** leaves out agents whose last
 activity (a Claude Code session's last API request, an agy chat's last transcript step) is an hour
 old or older, and agents without visible activity unless agent-mail reports them live.
-**Ignore all web agents** (since 2026-12-29) takes every web and cloud chat off the list, and keeps your
-choice across restarts. Their mail stays. With it off, no web or cloud chat is left out as quiet, because
-the time of its last call to the relay says nothing about whether it still works. Whoever one of the first two filters leaves out stands under **Left out** with the
+Whoever one of them leaves out stands under **Left out** with the
 reason, before you send, and so does an agent that was active within the hour and that agent-mail
 can't reach; agents that ended are not listed.
 
+Web and cloud chats are not in the list, **All agents** does not write to them, and nothing in the window speaks of it
+(since 2026-12-29). Their mail stands below like any other: **Reply** and **Message @agent** there reach them.
+
 **Message all** above a column in the menu of Vitals, and the red **Message everyone** there, open the window with an
-empty text and exactly those agents ticked (since 2026-12-29). No filter leaves one of them out, web chats and quiet ones
+empty text and exactly those agents ticked (since 2026-12-29). No filter leaves one of them out, quiet ones
 included. Vitals never names a subagent there. A text you had begun stays and goes to them.
 
 After **Send** the lines under the message name every recipient once, by the name the list shows:
