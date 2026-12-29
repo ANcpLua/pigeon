@@ -14,10 +14,12 @@ final class AgentMailModel: ObservableObject {
         let message: AgentMailMessage
         var answered = false
         var at = Date()
+        /// When one click put it away. The file keeps it like the rest, so a wrong click loses no text for a week.
+        var cleared: Date?
     }
 
     /// Alexander's mail as the file keeps it: agent-mail hands plain mail over once and then forgets it, and this app ends
-    /// with its window. An open request comes again with every reading, so it is not kept. A week is enough.
+    /// with its window. An open request comes again with every reading, so it is kept only once it was put away. A week is enough.
     struct Mailbox {
         static let kept: TimeInterval = 7 * 86_400
         private let file: PrivateFile<[InboxRow]>
@@ -27,7 +29,7 @@ final class AgentMailModel: ObservableObject {
         func load(now: Date = Date()) -> [InboxRow] { (file.load() ?? []).filter { now.timeIntervalSince($0.at) < Self.kept } }
 
         func save(_ rows: [InboxRow], now: Date = Date()) throws {
-            try file.save(rows.filter { $0.message.replyID == nil && now.timeIntervalSince($0.at) < Self.kept })
+            try file.save(rows.filter { ($0.message.replyID == nil || $0.cleared != nil) && now.timeIntervalSince($0.at) < Self.kept })
         }
     }
 
@@ -576,9 +578,7 @@ final class AgentMailModel: ObservableObject {
         }
         if !fresh.isEmpty {
             inbox.append(contentsOf: fresh)
-            do { try mailbox?.save(inbox) } catch {
-                Self.log.error("mail not kept: \(error.localizedDescription, privacy: .public)")
-            }
+            keepMailbox()
         }
         for row in fresh { row.message.unreached.map(noteUndelivered) }
         for message in batch { questions.onReply(message) }
@@ -592,6 +592,76 @@ final class AgentMailModel: ObservableObject {
             } else {
                 draftChanged()
             }
+        }
+    }
+
+    private func keepMailbox() {
+        do { try mailbox?.save(inbox) } catch {
+            Self.log.error("mail not kept: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: One click for a whole list (AnswerAll.swift)
+
+    /// Answers everybody under "For you" and empties the list. A mail whose sender could not be written to stays, and so does
+    /// the one that is being answered above.
+    func answerForYou() {
+        guard !sending else { return }
+        let plan = AnswerAll.plan(inbox.filter { $0.cleared == nil && $0.id != replyingTo?.id }, peers: peers)
+        sendAnswers(plan.answers, .forYou, leftOut: plan.ended.map { ($0, "ended, so only put away") }) { [weak self] taken in
+            guard let self else { return }
+            let done = Set(plan.silent + taken.flatMap(\.rows))
+            for index in inbox.indices where done.contains(inbox[index].id) { inbox[index].cleared = Date() }
+            keepMailbox()
+        }
+    }
+
+    /// Answers the senders of mail that its recipients have not read. Their mail stays where it is.
+    /// - Parameter senders: Their inboxes, as agent-mail's store names them.
+    /// - Parameter reached: Gets those that have their answer.
+    func answer(_ senders: [String], reached: @escaping @MainActor (Set<String>) -> Void = { _ in }) {
+        guard !sending else { return }
+        let wanted = senders.compactMap { id in peers.first { AnswerAll.inboxID($0) == id } }
+        sendAnswers(wanted.map { AnswerAll.Answer(peer: $0) }, .notRead) { taken in reached(Set(taken.map { AnswerAll.inboxID($0.peer) })) }
+    }
+
+    /// Empties "From you". What was sent still arrives.
+    func clearSent() {
+        guard waking == nil else { return }
+        keep([])
+    }
+
+    /// The answers go out as peer mail: they allow nothing, and so one click is enough.
+    private func sendAnswers(_ answers: [AnswerAll.Answer], _ words: AnswerAll.Words, leftOut: [(name: String, reason: String)] = [],
+                             then settle: @escaping @MainActor ([AnswerAll.Answer]) -> Void) {
+        sending = true
+        delivery = nil
+        Task {
+            var report = AgentMailDeliveryReport(leftOut: leftOut)
+            var taken: [AnswerAll.Answer] = [], recipients: [SentMail.Recipient] = []
+            for answer in answers {
+                let name = answer.peer.messagingName, text = words.text(for: name)
+                func note(_ outcome: AgentMailDeliveryReport.Outcome) {
+                    let entry = AgentMailDeliveryReport.Entry(name: name, hosted: answer.peer.harnessKind == .cloud, outcome: outcome)
+                    // Two requests of one agent are two answers and one name.
+                    if !report.entries.contains(entry) { report.entries.append(entry) }
+                }
+                do {
+                    let receipt = if let request = answer.request { try await client.reply(to: request, text: text) }
+                        else { try await client.send(to: answer.peer.name, text: text) }
+                    guard !receipt.acceptedByLocalInbox.isEmpty else { note(.refused("no acceptance")); continue }
+                    note(.accepted(state: receipt.state, nudge: receipt.nudge))
+                    taken.append(answer)
+                    if let id = receipt.id { recipients.append(.init(name: name, inboxID: AnswerAll.inboxID(answer.peer), messageID: id)) }
+                } catch {
+                    note(.refused(error.localizedDescription))
+                }
+            }
+            if let first = recipients.first { keep([SentMail(text: words.text(for: first.name), recipients: recipients)] + sent) }
+            settle(taken)
+            delivery = report.entries.isEmpty && leftOut.isEmpty ? nil : report.text
+            hasBadNews = taken.count < answers.count
+            sending = false
         }
     }
 
@@ -726,6 +796,7 @@ final class AgentMailPanel: NSPanel {
     let mail: MailQueueModel
     private var inboxWatch: AnyCancellable?
     private var sentWatch: AnyCancellable?
+    private var answerWatch: AnyCancellable?
     private var queueWatch: AnyCancellable?
     var onClose: (() -> Void)?
     /// Where the window's place and size are kept. Checks pass none.
@@ -748,7 +819,22 @@ final class AgentMailPanel: NSPanel {
         level = AgentMailPanel.level(for: mail.lock)
         // The list draws the mailbox from its own model, so that a letter typed above redraws no row of it.
         // On a test queue Alexander's mailbox stays out, so that a proof and its pictures show invented mail alone.
-        if !mail.isTestQueue { inboxWatch = model.$inbox.sink { [weak mail] rows in mail?.inbox = rows } }
+        if !mail.isTestQueue {
+            inboxWatch = model.$inbox.sink { [weak mail] rows in mail?.inbox = rows.filter { $0.cleared == nil } }
+            answerWatch = model.$inbox.combineLatest(model.$peers, model.$sending).sink { [weak mail] rows, peers, sending in
+                guard let mail else { return }
+                let agents = AnswerAll.plan(rows.filter { $0.cleared == nil }, peers: peers).agents
+                if mail.forYouAgents != agents { mail.forYouAgents = agents }
+                let takers = AnswerAll.takers(peers)
+                if mail.takers != takers { mail.takers = takers }
+                // Before the first list of agents nobody can tell who ended.
+                let ready = !sending && !peers.isEmpty
+                if mail.canAnswer != ready { mail.canAnswer = ready }
+            }
+            mail.answerForYou = { [weak model] in model?.answerForYou() }
+            mail.clearSent = { [weak model] in model?.clearSent() }
+            mail.answerNotRead = { [weak model, weak mail] senders in model?.answer(senders) { mail?.noteAnswered($0) } }
+        }
         // What this window sent, and the store's word on it.
         // Not on a test queue: its store knows none of these mails and would call them all read.
         if !mail.isTestQueue {

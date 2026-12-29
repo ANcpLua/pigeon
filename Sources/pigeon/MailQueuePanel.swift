@@ -66,6 +66,17 @@ final class MailQueueModel: ObservableObject {
     @Published var canWake: Set<SentMail.ID> = []
     @Published var waking: SentMail.ID?
     var wake: @MainActor (SentMail) -> Void = { _ in }
+    /// One click for a whole list (`AnswerAll`). On a test queue the buttons work on the lists alone and write to nobody.
+    lazy var answerForYou: @MainActor () -> Void = { [weak self] in self?.inbox = [] }
+    lazy var clearSent: @MainActor () -> Void = { [weak self] in self?.sent = [] }
+    lazy var answerNotRead: @MainActor (_ senders: [String]) -> Void = { [weak self] in self?.noteAnswered(Set($0)) }
+    /// How many agents the button above "For you" writes to.
+    @Published var forYouAgents = 0
+    /// The inboxes that take mail now, or nil on a test queue, which has no list of agents.
+    @Published var takers: Set<String>?
+    @Published var canAnswer = true
+    /// Unread mail whose sender got the answer from this window.
+    @Published var answeredMails: Set<QueuedMail.ID> = []
     /// Undo gave a mail back under another message ID.
     var renamed: @MainActor (_ old: String, _ new: String) -> Void = { _, _ in }
     /// Each whole reading of the store, for whoever follows a mail in it.
@@ -567,6 +578,10 @@ enum MailQueueSource {
         if configuration.isTest {
             model.inbox = [AgentMailModel.InboxRow(message: AgentMailMessage(
                 from: "invented-builder", text: "Which sample shall I take?", replyID: "invented-request", inReplyTo: nil))]
+            model.forYouAgents = 1
+            model.sent = [SentMail(text: "Take the second sample.", recipients: [
+                .init(name: "invented-builder", inboxID: "claude:invented", messageID: "invented-mail"),
+            ])]
         }
         return model
     }
@@ -775,14 +790,14 @@ struct MailQueueView: View {
                                 .tag(row.selectionID)
                         }
                     } header: {
-                        MailQueueHeading("For you · \(model.inbox.count)")
+                        MailQueueHeading("For you · \(model.inbox.count)", button: model.forYouButton)
                     }
                 }
                 if !model.sent.isEmpty {
                     Section {
                         ForEach(model.sent) { mail in SentMailItem(model: model, mail: mail).selectionDisabled() }
                     } header: {
-                        MailQueueHeading("From you, last 24 hours · \(model.sent.count)")
+                        MailQueueHeading("From you, last 24 hours · \(model.sent.count)", button: model.fromYouButton)
                     }
                 }
                 ForEach(QueuedMail.Group.allCases, id: \.self) { group in
@@ -794,7 +809,7 @@ struct MailQueueView: View {
                                     .tag(mail.id)
                             }
                         } header: {
-                            MailQueueHeading("\(group.title) · \(mails.count)")
+                            MailQueueHeading("\(group.title) · \(mails.count)", button: group == .unread ? model.notReadButton : nil)
                         }
                     }
                 }
@@ -916,22 +931,31 @@ private struct InboxDetailView: View {
 /// seen again that day on the installed app with Increase contrast and Reduce transparency on.
 struct MailQueueHeading: View {
     let title: String
+    /// What one click does with the whole list.
+    let button: MailQueueButton?
 
-    init(_ title: String) { self.title = title }
+    init(_ title: String, button: MailQueueButton? = nil) {
+        self.title = title
+        self.button = button
+    }
 
     var body: some View {
-        Text(title)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(Color(nsColor: .labelColor))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Self.inset)
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Color(nsColor: .labelColor))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            button
+        }
+            .padding(.vertical, button == nil ? Self.inset : Self.tightInset)
             // The list keeps its own space around a heading. The bar reaches past it to both
             // edges, and what is too much of it the list cuts off.
             .background { MailQueueHeadingGround().padding(.horizontal, -Self.reach).padding(.vertical, -Self.overhang) }
-            .accessibilityAddTraits(.isHeader)
     }
 
     static let inset: CGFloat = 5
+    static let tightInset: CGFloat = 2
     static let reach: CGFloat = 40
     static let overhang: CGFloat = 2
 }

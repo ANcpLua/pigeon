@@ -11,12 +11,16 @@ struct LinkFailure: Error, CustomStringConvertible {
 private let help = """
 Usage: open -a Pigeon, for the window
        pigeon [on | off | state | queue [--unlimited] | link [--wait] | selftest]
+       pigeon [answer for-you | answer not-read | clear from-you]
 
 Carries mail and checklists between the agents on this Mac and the chats in the cloud, over the relay.
 
   on, off    turns the link on and off. The program that holds it sees it at once
   state      prints how the link stands, as JSON; "running" is false when no program holds it
   queue      prints the mail that is on its way, as JSON: the 20 that have waited longest, or every one
+  answer     sends everybody who wrote to you, or whose mail nobody has read yet, one short answer that you have
+             read it. In your own terminal: agent-mail lets no agent write as you
+  clear      empties the list of what you sent. It still arrives
   link       holds the link while it is turned on. launchd starts this with --wait, which waits until the
              place is free; without it a second one says that there is one already and ends
   selftest   checks the link with invented mail against a relay on this Mac
@@ -73,6 +77,17 @@ case ["queue"], ["queue", "--unlimited"]:
     do { out(try MailQueueReading.printed(unlimited: arguments.count == 2)) } catch {
         fail((error as? MailQueueReading.Unread)?.full ?? error.localizedDescription, 1)
     }
+case ["answer", "for-you"], ["answer", "not-read"], ["clear", "from-you"]:
+    Task {
+        do {
+            let done = try await AnswerCommand.run(arguments)
+            out(done.text)
+            exit(done.fine ? 0 : 1)
+        } catch {
+            fail((error as? LinkFailure)?.description ?? error.localizedDescription, 1)
+        }
+    }
+    dispatchMain()
 case ["selftest"]:
     Task {
         do {

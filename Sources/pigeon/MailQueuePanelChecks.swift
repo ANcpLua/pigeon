@@ -174,8 +174,11 @@ enum MailQueuePanelChecks {
         }
         // The way to the archive, or back from it, stands in the window's head like the lock: it is
         // one stop, wherever the walk comes by it.
-        let head = panel.mail.showsArchive ? [MailQueueView.showQueueTitle]
-            : panel.mail.archiveCount != nil ? [MailQueueView.showArchiveTitle] : []
+        // So does the button above a list, which answers or clears the whole of it.
+        let mail = panel.mail
+        let lists = mail.showsArchive ? [] : [mail.inbox.isEmpty ? nil : mail.forYouButton, mail.sent.isEmpty ? nil : mail.fromYouButton, mail.notReadButton]
+        let head = (mail.showsArchive ? [MailQueueView.showQueueTitle]
+            : mail.archiveCount != nil ? [MailQueueView.showArchiveTitle] : []) + lists.compactMap { $0?.title }
         let buttons = all.compactMap { $0 as? MailQueueKeyButton }
         guard buttons.map(\.title).sorted() == (titles + head).sorted(), buttons.allSatisfy(\.canBecomeKeyView) else {
             throw LinkFailure("The mail queue window's buttons are not the stops for Tab that it should have: \(buttons.map(\.title)).")

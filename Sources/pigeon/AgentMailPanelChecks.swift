@@ -192,6 +192,7 @@ enum AgentMailPanelChecks {
         let question = AgentMailModel.InboxRow(message: AgentMailMessage(from: "claude-example-0b", text: "Which sample shall I take?",
                                                                          replyID: "sample-request", inReplyTo: nil))
         mail.inbox = [question]
+        mail.forYouAgents = 1
         mail.sent = [SentMail(at: ago(4), text: "Going to sleep. Work on without me.", recipients: [
             .init(name: "localOrchestrator-41", inboxID: "claude:a", messageID: "a", state: .read),
             .init(name: "localWorker-42", inboxID: "claude:b", messageID: "b", state: .read),
