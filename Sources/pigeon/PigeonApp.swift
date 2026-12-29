@@ -6,7 +6,9 @@ import VitalsKernel
 /// closed window costs nothing. The link to the cloud is another process and goes on.
 @MainActor
 final class PigeonApp: NSObject, NSApplicationDelegate {
-    private lazy var model = AgentMailModel(drafts: ComposeDraftStore(), sentStore: SentMailStore())
+    private let queue = MailQueueStore.configured(MailQueueStore.appDefaults)
+    private lazy var model = AgentMailModel(drafts: ComposeDraftStore(), sentStore: SentMailStore(), mailbox: AgentMailModel.Mailbox(),
+                                            readsMailbox: !queue.isTest)
     private var panel: AgentMailPanel?
     private var requests: FileWatch?
     private let box = ComposeRequestBox()
@@ -23,6 +25,8 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.takeOver(from: MailQueueStore.appDefaults, to: .standard)
+        // agent-mail refuses Alexander's mailbox to a program with a chat's environment, which `open` in an agent's shell
+        // hands on. That is as it should be, and the window says so by itself.
         requests = FileWatch(box.url) { [weak self] in MainActor.assumeIsolated { self?.answerRequest() } }
         let window = window()
         // A covered window reads nothing.
@@ -40,25 +44,30 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         return false
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    private var isBusy: Bool { model.isBusy || panel?.mail.removalBusy != nil }
 
-    /// A message on its way goes out first.
+    /// What is under way comes to its end first: a message that goes out, mail that is being read and would be gone, a
+    /// mail that is being taken back. When the window opens again meanwhile, or somebody did not get the message, the
+    /// app stays.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model.keepDraft()
-        guard model.sending else { return .terminateNow }
+        guard isBusy else { return .terminateNow }
         Task {
-            while model.sending { try? await Task.sleep(for: .milliseconds(100)) }
-            NSApp.reply(toApplicationShouldTerminate: true)
+            while isBusy { try? await Task.sleep(for: .milliseconds(50)) }
+            if model.hasBadNews { window().open() }
+            NSApp.reply(toApplicationShouldTerminate: panel?.isVisible != true)
         }
         return .terminateLater
     }
 
     private func window() -> AgentMailPanel {
         if let panel { return panel }
-        let mail = MailQueueSource.model(currentName: { [weak self] in self?.model.shownName($0) }) { [weak self] peer, reference in
+        let mail = MailQueueSource.model(queue, currentName: { [weak self] in self?.model.shownName($0) }) { [weak self] peer, reference in
             self?.model.write(to: peer, beginning: reference)
         }
         let made = AgentMailPanel(model: model, mail: mail, remembering: .standard)
+        // AppKit does not count a panel as a last window, so the app ends with it by its own word.
+        made.onClose = { NSApp.terminate(nil) }
         panel = made
         return made
     }
@@ -69,15 +78,11 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         let window = window()
         window.open()
         NSApp.activate()
-        if let inbox = request.inboxID { window.mail.show(only: .init(inboxID: inbox, name: request.inboxName ?? inbox)) }
         guard let text = request.text else { return }
-        Task {
-            for _ in 0..<50 where model.peers.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
-            let peer = request.to.flatMap { name in model.peers.first { $0.name == name } }
-            model.write(to: peer, beginning: text, whole: request.isWhole, asksReply: request.asksReply,
-                        nobody: request.nobody ?? "The agent this was for is no longer there, so nobody is ticked.",
-                        note: request.note)
-        }
+        // The agent may have signed on after the last reading of the list. Its tick comes with the next one.
+        model.write(to: request.to.flatMap { name in model.peers.first { $0.name == name } }, orFirst: request.to, beginning: text,
+                    whole: request.isWhole, asksReply: request.asksReply, nobody: request.nobody ?? "Tick the agent it is for.",
+                    note: request.note)
     }
 
     /// What Alexander had set while the window was part of Vitals, once.

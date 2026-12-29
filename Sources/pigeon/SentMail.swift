@@ -12,12 +12,15 @@ struct SentMail: Codable, Equatable, Identifiable {
         case read
         /// Taken back before it was read.
         case removed
+        /// agent-mail wrote Alexander that it reached nobody.
+        case undelivered
 
         var word: String {
             switch self {
             case .waits(let word): word
             case .read: "read"
             case .removed: "removed"
+            case .undelivered: "reached nobody"
             }
         }
     }
@@ -27,7 +30,9 @@ struct SentMail: Codable, Equatable, Identifiable {
         let name: String
         /// The inbox as agent-mail's store names it: `claude:<session>`.
         let inboxID: String
-        let messageID: String
+        /// Each recipient got a mail of its own, so this names one alone, also after a `/clear` moved it to the chat's
+        /// new session. A mail that was put back has a new one.
+        var messageID: String
         var state = State.waits("delivered")
     }
 
@@ -45,17 +50,34 @@ struct SentMail: Codable, Equatable, Identifiable {
     }
 
     /// agent-mail's store holds a mail until its chat has read it. So one that is there waits, and one that is gone was
-    /// read, unless it was taken back. That holds for a day: only then a chat that ended loses its mail to the archive.
+    /// read, unless it was taken back or agent-mail wrote that it reached nobody. That holds for a day: only then a chat
+    /// that ended loses its mail to the archive, and a request that nobody read expires.
     /// - Parameter began: When the store was read. A reading from before the mail went out says nothing about it.
     mutating func follow(_ queue: MailQueue, began: Date) {
         guard began > at else { return }
         for index in recipients.indices where !recipients[index].isSettled {
             let one = recipients[index]
-            switch queue.mails.first(where: { $0.messageID == one.messageID && $0.recipientID == one.inboxID })?.place {
+            switch queue.mails.first(where: { $0.messageID == one.messageID })?.place {
+            // Its time for Undo is over, and the store has let it go.
+            case nil where one.state == .removed: break
             case nil, .unanswered: recipients[index].state = .read
             case .removed, .removing: recipients[index].state = .removed
             case let place?: recipients[index].state = .waits(place.word)
             }
+        }
+    }
+
+    /// agent-mail's word about a mail that came back names the recipient alone. So it is taken for each one who was
+    /// written to before it came and has not read it for certain.
+    mutating func undelivered(to name: String) {
+        for index in recipients.indices where recipients[index].name == name { recipients[index].state = .undelivered }
+    }
+
+    /// Undo gave the mail back under another ID.
+    mutating func renamed(_ old: String, to new: String) {
+        for index in recipients.indices where recipients[index].messageID == old {
+            recipients[index].messageID = new
+            recipients[index].state = .waits("delivered")
         }
     }
 
@@ -79,30 +101,19 @@ extension SentMail.Recipient {
     var isSettled: Bool { state == .read }
 }
 
-/// What was sent in the last day, in a file that only its owner can read. After that nobody can tell any more whether
-/// a mail was read, and it leaves the list.
+/// What was sent in the last day. After that nobody can tell any more whether a mail was read, and it leaves the list.
 struct SentMailStore {
     static let kept: TimeInterval = 86_400
-    let url: URL
+    private let file: PrivateFile<[SentMail]>
+    var url: URL { file.url }
 
-    init(url: URL = MailLinkFolder().url.appendingPathComponent("sent.json")) { self.url = url }
+    init(url: URL = MailLinkFolder().url.appendingPathComponent("sent.json")) { file = PrivateFile(url: url) }
 
-    func load(now: Date = Date()) -> [SentMail] {
-        guard let data = try? Data(contentsOf: url), let mails = try? JSONDecoder().decode([SentMail].self, from: data) else { return [] }
-        return mails.filter { now.timeIntervalSince($0.at) < Self.kept }
-    }
+    static func current(_ mails: [SentMail], now: Date = Date()) -> [SentMail] { mails.filter { now.timeIntervalSince($0.at) < kept } }
 
-    func save(_ mails: [SentMail], now: Date = Date()) throws {
-        let folder = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let data = try JSONEncoder().encode(mails.filter { now.timeIntervalSince($0.at) < Self.kept })
-        let staging = folder.appendingPathComponent(".sent.\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: staging.path, contents: data, attributes: [.posixPermissions: 0o600]),
-              Darwin.rename(staging.path, url.path) == 0 else {
-            Darwin.unlink(staging.path)
-            throw CocoaError(.fileWriteUnknown)
-        }
-    }
+    func load(now: Date = Date()) -> [SentMail] { Self.current(file.load() ?? [], now: now) }
+
+    func save(_ mails: [SentMail], now: Date = Date()) throws { try file.save(Self.current(mails, now: now)) }
 }
 
 /// One of Alexander's messages, as a row above the mail between agents.
@@ -180,6 +191,24 @@ enum SentMailChecks {
         // Another mail to the same inbox says nothing about this one.
         mail.follow(MailQueue(rows: [row(3, "m3", "claude:b", "active")], peers: []), began: later)
         try check(mail.tags == ["read by all 2"] && mail.title == "You → 2 agents", "a mail that left the store is not read: \(mail.tags)")
+
+        // Taken back, and the store let it go after its time for Undo: it was not read.
+        var taken = SentMail(at: now, text: "Stop", recipients: [.init(name: "cloud-07", inboxID: "cloud:x", messageID: "m4")])
+        taken.follow(MailQueue(rows: [], peers: []), began: now.addingTimeInterval(-1))
+        taken.recipients[0].state = .removed
+        taken.follow(MailQueue(rows: [], peers: []), began: later)
+        try check(taken.tags == ["removed"], "a mail that was taken back turned into \(taken.tags)")
+        // Put back, it goes out under a new ID.
+        taken.renamed("m4", to: "m5")
+        taken.follow(MailQueue(rows: [row(5, "m5", "cloud:x", "outbound")], peers: []), began: later)
+        try check(taken.readers == 0 && taken.tags != ["removed"], "a mail that was put back is \(taken.tags)")
+        // `/clear` gives the chat a new session, and its mail goes along.
+        var cleared = SentMail(at: now, text: "Go", recipients: [.init(name: "localWorker-42", inboxID: "claude:a", messageID: "m6")])
+        cleared.follow(MailQueue(rows: [row(6, "m6", "claude:new", "active")], peers: []), began: later)
+        try check(cleared.readers == 0, "a mail that followed its chat to a new session counts as read")
+        cleared.undelivered(to: "localWorker-42")
+        try check(cleared.tags == ["reached nobody"], "a mail that came back is \(cleared.tags)")
+        try check(SentMailStore.current([mail], now: now.addingTimeInterval(86_401)).isEmpty, "a mail is judged after a day")
 
         let store = SentMailStore(url: folder.appendingPathComponent("sent/sent.json"))
         let old = SentMail(at: now.addingTimeInterval(-90_000), text: "Old", recipients: mail.recipients)

@@ -64,6 +64,7 @@ enum AgentLane: String, CaseIterable, Identifiable {
 struct RecipientList: View, Equatable {
     let audience: AgentMailAudience
     let listings: [String: AgentMailListing]
+    let activity: AgentMailActivity
     let toAll: Bool
     let selection: Set<String>
     /// Not observed: only the ticks and **View question** use it.
@@ -71,6 +72,7 @@ struct RecipientList: View, Equatable {
 
     nonisolated static func == (one: Self, other: Self) -> Bool {
         one.toAll == other.toAll && one.selection == other.selection && one.audience == other.audience && one.listings == other.listings
+            && one.activity == other.activity
     }
 
     var body: some View {
@@ -80,7 +82,7 @@ struct RecipientList: View, Equatable {
                 Section {
                     ForEach(lanes[lane] ?? []) { member in
                         let name = member.peer.name
-                        RecipientRow(member: member, listing: listings[name],
+                        RecipientRow(member: member, listing: listings[name], lastActive: activity.lastActive(member.peer),
                                      asks: model.questions.pendingAddresses.contains(name),
                                      ticked: Binding(
                                          get: { toAll || selection.contains(name) },
@@ -107,6 +109,7 @@ struct RecipientList: View, Equatable {
 struct RecipientRow: View {
     let member: AgentMailAudience.Member
     let listing: AgentMailListing?
+    let lastActive: Date?
     let asks: Bool
     @Binding var ticked: Bool
     let locked: Bool
@@ -129,7 +132,10 @@ struct RecipientRow: View {
                         .foregroundStyle(member.reach.colour)
                         .fixedSize()
                 }
-                Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                // The idle time goes on while nothing else changes.
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
                 if let phrase = member.reach.phrase { Text(phrase).font(.caption) }
                 if asks { Button("View question", action: viewQuestion).buttonStyle(.link).font(.caption) }
             }
@@ -152,7 +158,7 @@ struct RecipientRow: View {
         let peer = member.peer
         return [title == nil ? nil : "@" + peer.messagingName, listing?.model,
                 peer.cwd.isEmpty ? nil : (peer.cwd as NSString).lastPathComponent,
-                listing?.idleSeconds.map { "idle " + AgentMailAudience.span($0) },
+                peer.live || peer.harnessKind == .cloud ? nil : lastActive.map { "idle " + AgentMailAudience.span(Date.now.timeIntervalSince($0)) },
                 peer.lastCallAt.map { "last call " + RelativeAge.text(since: $0) }]
             .compactMap(\.self).joined(separator: " · ")
     }

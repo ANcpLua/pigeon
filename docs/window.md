@@ -65,6 +65,14 @@ A hosted `@cloud-` chat gets both as peer mail, because the relay carries no sig
 Pigeon names those chats. `vitals human-key` prints the public key that agent-mail checks against and makes the key on its first
 run ([setup](https://github.com/ANcpLua/vitals/blob/main/docs/agent-setup.md)).
 
+Mail that agents write to you is kept for a week in `~/Library/Application Support/Pigeon/mailbox.json`, because
+agent-mail hands it over once. Closing the window waits until what is under way is done: a message that goes out, mail
+that is being read, a mail that is being taken back. When somebody did not get your message, the window comes back
+and says so.
+
+An app that `open` starts from an agent's shell has that chat's environment, and agent-mail refuses it your mailbox and
+your name. So an agent opens the window with **Messages** in Vitals.
+
 **Request a reply** tracks the request until the recipient answers or it expires.
 Incoming messages appear under **For you** in the list below. **Lock window in front** keeps the window in front of other apps.
 
@@ -78,8 +86,8 @@ that is on its way and a fourth of mail you removed, each with its newest mail f
 heading that stays at the top as a bar while its rows scroll:
 
 - **From you, last 24 hours**: what you sent from this window, with who has read it: `read by 2 of 3 · waits quietly:
-  @name`. A ✓ stands there once all have. A mail counts as read once agent-mail's store no longer holds it for that
-  chat. After a day that can no longer be told, and the row goes.
+  @name`. A ✓ stands there once all have. A mail counts as read once agent-mail's store no longer holds it,
+  unless it was taken back or agent-mail wrote you that it reached nobody. After a day that can no longer be told, and the row goes.
   **Wake** stands below a message while a session of Claude.app sleeps over it. It starts a short Claude session that
   may do nothing but write to the sleeping ones, and each of them begins a turn with your message. That reads its
   whole conversation again, so it happens on your click alone.
@@ -206,7 +214,7 @@ that ended.
 ```sh
 swift run selftest mail-queue-fixture /absolute/folder      # in a checkout of Vitals; add a number for so many more unread notes
 defaults write dev.ancplua.vitals MailQueueStoreDirectory -string /absolute/folder
-open -a Pigeon
+open -a Pigeon      # in your own terminal; from an agent's shell use Messages in Vitals
 ```
 
 `defaults delete dev.ancplua.vitals MailQueueStoreDirectory` and opening it again return to

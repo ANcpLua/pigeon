@@ -9,10 +9,26 @@ import VitalsMail
 
 @MainActor
 final class AgentMailModel: ObservableObject {
-    struct InboxRow: Identifiable {
-        let id = UUID()
+    struct InboxRow: Identifiable, Codable {
+        var id = UUID()
         let message: AgentMailMessage
         var answered = false
+        var at = Date()
+    }
+
+    /// Alexander's mail as the file keeps it: agent-mail hands plain mail over once and then forgets it, and this app ends
+    /// with its window. An open request comes again with every reading, so it is not kept. A week is enough.
+    struct Mailbox {
+        static let kept: TimeInterval = 7 * 86_400
+        private let file: PrivateFile<[InboxRow]>
+
+        init(url: URL = MailLinkFolder().url.appendingPathComponent("mailbox.json")) { file = PrivateFile(url: url) }
+
+        func load(now: Date = Date()) -> [InboxRow] { (file.load() ?? []).filter { now.timeIntervalSince($0.at) < Self.kept } }
+
+        func save(_ rows: [InboxRow], now: Date = Date()) throws {
+            try file.save(rows.filter { $0.message.replyID == nil && now.timeIntervalSince($0.at) < Self.kept })
+        }
     }
 
     /// "Me" goes out with a signature that only Touch ID or the login password releases, and agent-mail tells
@@ -50,6 +66,8 @@ final class AgentMailModel: ObservableObject {
         self?.readStates()
     }
     private let rosterPause: Duration
+    private var listedAt = Date.distantPast
+    var home = ClaudeHome()
     @Published var mode = ComposeMode.signed {
         didSet {
             if mode != oldValue { delivery = nil }
@@ -131,6 +149,10 @@ final class AgentMailModel: ObservableObject {
     var typingInText = false
     @Published private(set) var replyingTo: InboxRow? { didSet { draftChanged() } }
     @Published private(set) var sending = false
+    /// The last message did not reach everybody it was meant for, and the window has not been shown since.
+    var hasBadNews = false
+    /// Something is under way that would be cut off: the app waits for it before it ends.
+    var isBusy: Bool { sending || reading || waking != nil || questions.sending != nil }
     @Published private(set) var listing = false
     @Published private(set) var reading = false
     @Published private(set) var listError: String?
@@ -139,14 +161,20 @@ final class AgentMailModel: ObservableObject {
     /// What went out in the last day, newest first, and who has read it.
     @Published private(set) var sent: [SentMail]
     private let sentStore: SentMailStore?
+    private let mailbox: Mailbox?
+    /// False on a test queue: what is read here leaves agent-mail, and the test window doesn't show it.
+    private let readsMailbox: Bool
     /// The message whose sleeping readers are being woken.
     @Published private(set) var waking: SentMail.ID?
 
     init(client: AgentMailClient = AgentMailClient(), database: MailDatabase = .local,
          questions: AgentQuestionsModel? = nil, rosterPause: Duration = ScanPace.window,
-         drafts: ComposeDraftStore? = nil, sentStore: SentMailStore? = nil,
-         sign: @escaping Sign = AgentMailModel.signWithEnclave) {
+         drafts: ComposeDraftStore? = nil, sentStore: SentMailStore? = nil, mailbox: Mailbox? = nil,
+         readsMailbox: Bool = true, sign: @escaping Sign = AgentMailModel.signWithEnclave) {
         self.sentStore = sentStore
+        self.mailbox = mailbox
+        self.readsMailbox = readsMailbox
+        inbox = mailbox?.load() ?? []
         sent = sentStore?.load() ?? []
         self.rosterPause = rosterPause
         self.client = client
@@ -172,6 +200,8 @@ final class AgentMailModel: ObservableObject {
 
     /// Compose as the file keeps it. A reply is kept for its request alone (`ComposeDraft.replyOnly`).
     var composed: ComposeDraft {
+        // A text that the window put there and nobody touched is not begun: its button puts it there again.
+        if let prefilled, draft == prefilled, replyingTo == nil { return ComposeDraft(text: "") }
         let whole = ComposeDraft(text: draft, recipients: selection.union(awaited).sorted(), toAll: toAll,
                                  requestReply: requestReply, skipSubagents: skipSubagents, skipQuiet: skipQuiet,
                                  signed: mode == .signed, replyID: replyingTo?.message.replyID ?? awaitedReply)
@@ -270,35 +300,35 @@ final class AgentMailModel: ObservableObject {
     ///   - asksReply: Whether **Request a reply** is on, nil to leave it as it is.
     ///   - nobody: What the window says when there is no agent to tick.
     ///   - note: What it says when there is one.
-    func write(to peer: AgentMailPeer?, beginning reference: String, whole: Bool = false, asksReply: Bool? = nil,
+    func write(to peer: AgentMailPeer?, orFirst name: String? = nil, beginning reference: String, whole: Bool = false, asksReply: Bool? = nil,
                nobody: String = "This mail is from the test queue, so nobody is ticked.", note: String? = nil) {
         resumesTyping = true
         guard !sending, ComposeDraft(text: draft).isEmpty || draft == prefilled else {
             // A text that is begun stays and goes to the agent whose button was pressed. An answer keeps its request.
-            guard !sending, replyingTo == nil, let peer else {
+            guard !sending, replyingTo == nil, let peer = peer ?? peers.first(where: { $0.name == name }) else {
                 delivery = "The message you had begun is still here. Send it or delete its text, then press the button again."
                 return
             }
-            tickOnly(peer)
+            tickOnly(peer.name)
             delivery = "The text you had begun is still here and goes to @\(peer.messagingName) now."
             return
         }
         cancelReply()
-        delivery = peer == nil ? nobody : note
+        delivery = peer == nil && name == nil ? nobody : note
         draft = reference
         prefilled = reference
         prefilledNote = delivery
         prefilledIsWhole = whole
         if let asksReply { requestReply = asksReply }
-        tickOnly(peer)
+        tickOnly(peer?.name ?? name)
     }
 
-    private func tickOnly(_ peer: AgentMailPeer?) {
+    private func tickOnly(_ name: String?) {
         toAll = false
-        chosen = peer?.name
+        chosen = name
         selection = []
         // The list may not offer the agent yet: its tick comes with the roster.
-        awaited = Set([peer?.name].compactMap(\.self))
+        awaited = Set([name].compactMap(\.self))
         keepSelectionToRecipients()
     }
 
@@ -311,8 +341,11 @@ final class AgentMailModel: ObservableObject {
         guard replyingTo == nil, !toAll, selection.count == 1 || selection.isEmpty && chosen != nil,
               let name = selection.first ?? chosen, let peer = peers.first(where: { $0.name == name }) else { return nil }
         let listing = peer.harnessKind == .claude ? listings[name] : nil
-        let cold = listing?.cache.flatMap { cache in
-            cache.warm ? nil : (idle: listing?.idleSeconds ?? 0, tokens: cache.recacheTokens)
+        let cold = listing?.cache.flatMap { cache -> (idle: TimeInterval, tokens: Int)? in
+            // It was warm for so many seconds more when agent-mail said so.
+            let left = (cache.remainingSeconds ?? 0) - Date.now.timeIntervalSince(listedAt)
+            guard !cache.warm || left <= 0 else { return nil }
+            return (activity.lastActive(peer).map { Date.now.timeIntervalSince($0) } ?? listing?.idleSeconds ?? 0, cache.recacheTokens)
         }
         return (peer.messagingName, MailContact(peer, cold: cold))
     }
@@ -373,7 +406,7 @@ final class AgentMailModel: ObservableObject {
 
     /// The mail that is on its way has changed: what is no longer there was read.
     func follow(_ queue: MailQueue, began: Date) {
-        var now = sent
+        var now = SentMailStore.current(sent)
         for index in now.indices { now[index].follow(queue, began: began) }
         if now != sent { keep(now) }
     }
@@ -395,7 +428,8 @@ final class AgentMailModel: ObservableObject {
             let woken = await ChatWaker.wake(asked)
             waking = nil
             let missed = asked.filter { one in !woken.contains { $0.name == one.name } }.map { "@" + $0.messagingName }
-            delivery = missed.isEmpty ? "Woken: " + woken.map { "@" + $0.messagingName }.joined(separator: ", ") + "."
+            delivery = missed.isEmpty ? "Told to start: " + woken.map { "@" + $0.messagingName }.joined(separator: ", ")
+                    + ". “From you” says when it has read your message."
                 : "Could not wake \(missed.joined(separator: ", ")). The message waits there. Write in that chat to start it."
         }
     }
@@ -405,6 +439,21 @@ final class AgentMailModel: ObservableObject {
         do { try sentStore?.save(mails) } catch {
             Self.log.error("sent mail not kept: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// Undo put a mail back, and it goes out again under another ID.
+    func noteRenamed(_ old: String, to new: String) {
+        var now = sent
+        for index in now.indices { now[index].renamed(old, to: new) }
+        if now != sent { keep(now) }
+    }
+
+    /// The newest message to that agent is the one that came back.
+    private func noteUndelivered(_ name: String) {
+        guard let index = sent.firstIndex(where: { $0.recipients.contains { $0.name == name } }) else { return }
+        var now = sent
+        now[index].undelivered(to: name)
+        keep(now)
     }
 
     func refreshRoster() {
@@ -420,9 +469,9 @@ final class AgentMailModel: ObservableObject {
                 let listed = found.map(\.peer)
                 let details = Dictionary(found.map { ($0.peer.name, $0) }, uniquingKeysWith: { first, _ in first })
                 if details != listings { listings = details }
-                let subagents = await Task.detached(priority: .utility) { GeminiSessionStore.subagentIDs() }.value
-                setActivity(Self.activity(of: found, subagents: subagents, now: .now))
+                listedAt = .now
                 show(observation.states.flatMap(listed.taking) ?? listed)
+                await readActivity()
                 listError = nil
             } catch { listError = error.localizedDescription }
         }
@@ -431,6 +480,18 @@ final class AgentMailModel: ObservableObject {
     private func readStates() {
         guard let states = observation.states, let updated = peers.taking(states) else { return namesPace.request() }
         show(updated)
+        Task { await readActivity() }
+    }
+
+    /// When each chat last worked, from its conversation's file. agent-mail says it only of chats that work or that mail
+    /// wakes, and the sleeping ones are those that would be taken for quiet without it.
+    private func readActivity() async {
+        let peers = peers, home = home, listings = listings, listedAt = listedAt
+        let found = await Task.detached(priority: .utility) {
+            AgentMailActivity(subagentSessions: GeminiSessionStore.subagentIDs(),
+                              lastActive: Self.lastActive(peers, listings: listings, listedAt: listedAt, home: home))
+        }.value
+        setActivity(found)
     }
 
     private func show(_ updated: [AgentMailPeer]) {
@@ -439,19 +500,27 @@ final class AgentMailModel: ObservableObject {
         keepSelectionToRecipients()
     }
 
-    /// For the filters: who had a turn when, and which chats of agy work for another one.
-    static func activity(of found: [AgentMailListing], subagents: Set<String>, now: Date) -> AgentMailActivity {
+    /// One look at each conversation's file, and at agent-mail's word where there is none.
+    nonisolated static func lastActive(_ peers: [AgentMailPeer], listings: [String: AgentMailListing] = [:], listedAt: Date = .now,
+                                       home: ClaudeHome = ClaudeHome()) -> [String: Date] {
         var last: [String: Date] = [:]
-        for one in found {
-            let session = one.peer.session.lowercased()
-            if let idle = one.idleSeconds { last[session] = now.addingTimeInterval(-idle) }
-            else if one.peer.live { last[session] = now }
-            else if let at = one.peer.lastCallAt { last[session] = at }
+        for peer in peers {
+            let session = peer.session.lowercased()
+            let file: URL? = switch peer.harnessKind {
+            case .claude: ColdWake.transcript(of: peer, home: home)
+            case .agy: GeminiHome().transcriptURL(for: session)
+            default: nil
+            }
+            if peer.live { last[session] = .now }
+            else if let at = peer.lastCallAt { last[session] = at }
+            else if let file, let at = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date { last[session] = at }
+            else if let idle = listings[peer.name]?.idleSeconds { last[session] = listedAt.addingTimeInterval(-idle) }
         }
-        return AgentMailActivity(subagentSessions: subagents, lastActive: last)
+        return last
     }
 
     func readInbox() {
+        guard readsMailbox else { return }
         guard !reading else { readAgain = true; return }
         reading = true
         Task {
@@ -485,7 +554,13 @@ final class AgentMailModel: ObservableObject {
             if let key = ReplyKey(message), !received.insert(key).inserted { return nil }
             return InboxRow(message: message)
         }
-        if !fresh.isEmpty { inbox.append(contentsOf: fresh) }
+        if !fresh.isEmpty {
+            inbox.append(contentsOf: fresh)
+            do { try mailbox?.save(inbox) } catch {
+                Self.log.error("mail not kept: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        for row in fresh { row.message.unreached.map(noteUndelivered) }
         for message in batch { questions.onReply(message) }
         // A reply begun before a restart finds its request again. The inbox lists every open request each time
         // it is read, so one that is missing now has been answered or closed, and the text stays in Compose
@@ -557,6 +632,7 @@ final class AgentMailModel: ObservableObject {
         Task {
             defer {
                 sending = false
+                keepDraft()
                 if !recipients.isEmpty { keep([SentMail(text: text, recipients: recipients)] + sent) }
             }
             let proof: String?
@@ -565,6 +641,7 @@ final class AgentMailModel: ObservableObject {
             } catch {
                 // Without the signature nothing goes out.
                 delivery = error.localizedDescription
+                hasBadNews = true
                 return
             }
             if let reply {
@@ -605,6 +682,7 @@ final class AgentMailModel: ObservableObject {
                 }
             }
             delivery = report.text
+            hasBadNews = report.accepted.count < report.entries.count
             // The draft stays while somebody chosen by name has not got it: Send then tries those again.
             let missed = report.entries.count - report.accepted.count
             if !report.accepted.isEmpty, all || reply != nil || missed == 0 { draft = "" }
@@ -649,6 +727,8 @@ final class AgentMailPanel: NSPanel {
         // On a test queue Alexander's mailbox stays out, so that a proof and its pictures show invented mail alone.
         if !mail.isTestQueue { inboxWatch = model.$inbox.sink { [weak mail] rows in mail?.inbox = rows } }
         // What this window sent, and the store's word on it.
+        // Not on a test queue: its store knows none of these mails and would call them all read.
+        if !mail.isTestQueue {
         sentWatch = model.$sent.combineLatest(model.$peers, model.$waking).sink { [weak mail, weak model] sent, _, waking in
             // The model has the new values once this is over.
             Task { @MainActor in
@@ -659,6 +739,8 @@ final class AgentMailPanel: NSPanel {
         }
         mail.wake = { [weak model] in model?.wake($0) }
         queueWatch = mail.queueRead.sink { [weak model] reading in model?.follow(reading.queue, began: reading.began) }
+        mail.renamed = { [weak model] old, new in model?.noteRenamed(old, to: new) }
+        }
         let isTestQueue = mail.isTestQueue
         mail.reply = { [weak model] row in
             guard let model, !model.sending else { return }
@@ -690,6 +772,7 @@ final class AgentMailPanel: NSPanel {
     func open(activating: Bool = true) {
         if !(contentView is NSHostingView<AgentMailBrowser>) { contentView = makeContentView() }
         model.setPanelOpen(true)
+        model.hasBadNews = false
         mail.onOpen()
         guard activating else { return orderFront(nil) }
         makeKeyAndOrderFront(nil)
@@ -952,7 +1035,7 @@ private struct AgentMailBrowser: View {
                                 Spacer()
                             } else {
                                 Text("Can be reached · \(audience.members.count)").font(.callout).foregroundStyle(.secondary)
-                                RecipientList(audience: audience, listings: model.listings, toAll: model.toAll,
+                                RecipientList(audience: audience, listings: model.listings, activity: model.activity, toAll: model.toAll,
                                               selection: model.selection, model: model)
                                     .equatable()
                             }

@@ -43,6 +43,7 @@ is described in [Vitals' README](https://github.com/ANcpLua/vitals#hosted-agents
 | `~/Library/Application Support/Pigeon/state.json` | how the link stands; true only while `running.lock` is held, which `pigeon state` looks at |
 | `~/Library/Application Support/Vitals/` | the checklists, `agent-mail-links.json`, `mail-retractions.json`, `message-draft.json` and `question-polls.json`, shared with Vitals or taken over from it |
 | `~/Library/Application Support/Pigeon/sent.json` | what was sent from the window in the last day, and who has read it |
+| `~/Library/Application Support/Pigeon/mailbox.json` | the last week of mail that agents wrote to Alexander |
 | `~/Library/Application Support/Pigeon/compose.json` | what a button in Vitals asks the window to begin with; gone once the window has it |
 | the macOS log | `log show --last 1h --predicate 'subsystem == "dev.ancplua.pigeon"'` |
 

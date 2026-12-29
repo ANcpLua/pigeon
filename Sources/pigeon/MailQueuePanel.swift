@@ -66,6 +66,8 @@ final class MailQueueModel: ObservableObject {
     @Published var canWake: Set<SentMail.ID> = []
     @Published var waking: SentMail.ID?
     var wake: @MainActor (SentMail) -> Void = { _ in }
+    /// Undo gave a mail back under another message ID.
+    var renamed: @MainActor (_ old: String, _ new: String) -> Void = { _, _ in }
     /// Each whole reading of the store, for whoever follows a mail in it.
     let queueRead = PassthroughSubject<(queue: MailQueue, began: Date), Never>()
     /// Turns Compose to an answer to a mail in that mailbox.
@@ -497,6 +499,9 @@ final class MailQueueModel: ObservableObject {
             self.drawRows(atOnce: true)
             self.removalBusy = nil
             // Mail to a web chat is back under a new ID: the selection follows it there.
+            if let back = restored.back, let new = back.split(separator: "|").first.map(String.init), new != mail.messageID {
+                self.renamed(mail.messageID, new)
+            }
             if let back = restored.back, back != mail.id, self.selection == mail.id,
                self.stored.contains(where: { $0.id == back }) {
                 self.selection = back
