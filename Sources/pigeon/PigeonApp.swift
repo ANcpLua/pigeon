@@ -12,6 +12,7 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
     private var panel: AgentMailPanel?
     private var requests: FileWatch?
     private let box = ComposeRequestBox()
+    private let renewal = Renewal()
 
     static func run() -> Never {
         let app = NSApplication.shared
@@ -28,6 +29,12 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         // agent-mail refuses Alexander's mailbox to a program with a chat's environment, which `open` in an agent's shell
         // hands on. That is as it should be, and the window says so by itself.
         requests = FileWatch(box.url) { [weak self] in MainActor.assumeIsolated { self?.answerRequest() } }
+        renewal.isBusy = { [weak self] in self?.isBusy == true }
+        renewal.end = { NSApp.terminate(nil) }
+        // One look at a file every 20 seconds, while the window is open.
+        Task { [renewal] in
+            while !renewal.look() { try? await Task.sleep(for: .seconds(20)) }
+        }
         let window = window()
         // A covered window reads nothing.
         NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
@@ -39,8 +46,9 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         Task { await model.questions.recoverSavedVotes() }
     }
 
+    /// **Messages** in Vitals, Spotlight or the Dock, while the window is open.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        window().open()
+        if renewal.look() { renewal.renew() } else { window().open() }
         return false
     }
 
@@ -65,7 +73,7 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         let mail = MailQueueSource.model(queue, currentName: { [weak self] in self?.model.shownName($0) }) { [weak self] peer, reference in
             self?.model.write(to: peer, beginning: reference)
         }
-        let made = AgentMailPanel(model: model, mail: mail, remembering: .standard)
+        let made = AgentMailPanel(model: model, mail: mail, renewal: renewal, remembering: .standard)
         // AppKit does not count a panel as a last window, so the app ends with it by its own word.
         made.onClose = { NSApp.terminate(nil) }
         panel = made
@@ -74,6 +82,8 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
 
     /// A button in Vitals was pressed. The agent may not be in the list yet: it comes with the first reading.
     private func answerRequest() {
+        // The new one takes the request when it opens.
+        if renewal.look() { return FileManager.default.fileExists(atPath: box.url.path) ? renewal.renew() : () }
         guard let request = box.take() else { return }
         let window = window()
         window.open()

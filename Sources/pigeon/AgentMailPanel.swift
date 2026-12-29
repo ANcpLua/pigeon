@@ -804,6 +804,7 @@ final class AgentMailPanel: NSPanel {
     /// The mail between agents and Alexander's own, below the message.
     let mail: MailQueueModel
     private var inboxWatch: AnyCancellable?
+    private let renewal: Renewal
     private var sentWatch: AnyCancellable?
     private var answerWatch: AnyCancellable?
     private var queueWatch: AnyCancellable?
@@ -812,8 +813,9 @@ final class AgentMailPanel: NSPanel {
     private let defaults: UserDefaults?
     private static let log = Logger(subsystem: "dev.ancplua.pigeon", category: "window")
 
-    init(model: AgentMailModel, mail: MailQueueModel, remembering defaults: UserDefaults? = nil) {
+    init(model: AgentMailModel, mail: MailQueueModel, renewal: Renewal? = nil, remembering defaults: UserDefaults? = nil) {
         self.model = model
+        self.renewal = renewal ?? Renewal(path: nil)
         self.mail = mail
         self.defaults = defaults
         super.init(contentRect: NSRect(x: 0, y: 0, width: 860, height: 900),
@@ -881,7 +883,7 @@ final class AgentMailPanel: NSPanel {
     }
 
     private func makeContentView() -> NSView {
-        NSHostingView(rootView: AgentMailBrowser(model: model, questions: model.questions, mail: mail))
+        NSHostingView(rootView: AgentMailBrowser(model: model, questions: model.questions, mail: mail, renewal: renewal))
     }
 
     override var canBecomeKey: Bool { true }
@@ -1115,9 +1117,11 @@ private struct AgentMailBrowser: View {
     @ObservedObject var model: AgentMailModel
     @ObservedObject var questions: AgentQuestionsModel
     let mail: MailQueueModel
+    let renewal: Renewal
     @FocusState private var typing: Bool
 
-    init(model: AgentMailModel, questions: AgentQuestionsModel, mail: MailQueueModel) {
+    init(model: AgentMailModel, questions: AgentQuestionsModel, mail: MailQueueModel, renewal: Renewal) {
+        self.renewal = renewal
         self._model = ObservedObject(wrappedValue: model)
         self._questions = ObservedObject(wrappedValue: questions)
         self.mail = mail
@@ -1147,6 +1151,7 @@ private struct AgentMailBrowser: View {
     private func page(height: CGFloat) -> some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
+                RenewalLine(renewal: renewal)
                 HStack {
                     Text("Write to agents").font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()

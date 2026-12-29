@@ -183,7 +183,10 @@ enum AgentMailPanelChecks {
         // The page as it is on a working day: agents above, Alexander's own mail and the agents' below.
         let mail = MailQueueModel(store: MailQueueStore(url: try MailQueueFixture.write(to: directory.appendingPathComponent("mail"), numbered: true)),
                                   isTestQueue: true, hold: .zero)
-        let panel = AgentMailPanel(model: model, mail: mail)
+        let installed = directory.appendingPathComponent("installed")
+        try Data().write(to: installed)
+        let renewal = Renewal(path: installed.path)
+        let panel = AgentMailPanel(model: model, mail: mail, renewal: renewal)
         panel.alphaValue = 0
         defer { panel.close() }
         func settle(_ seconds: TimeInterval) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
@@ -243,6 +246,9 @@ enum AgentMailPanelChecks {
             names.append(name)
             standing.press()
             model.mode = .signed
+            // The light one is a window from before an update.
+            try Data().write(to: installed, options: .atomic)
+            renewal.look()
         }
         return names
     }

@@ -3,6 +3,9 @@
 Open Pigeon from Spotlight, the Dock or **Messages** in the menu of Vitals. It runs while its window is open and ends with
 it. The link to the cloud is another process and goes on.
 
+A window that is open during an update stays the old one, because nothing closes it but you. It says so at the top, and
+**Open the new one** there renews it, as do **Messages**, Spotlight and the Dock. A text you began comes along.
+
 The recipients stand on the left, grouped by where they run. Each row has the chat's title, its address, model and
 folder, how long it has been idle, and a word with a shape of its own:
 
