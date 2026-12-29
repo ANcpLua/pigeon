@@ -49,6 +49,7 @@ enum HostedAgentsChecks {
         try await ChatWaker.check(in: directory)
         try await ModelChecks.run(in: directory)
         try await AnswerAllChecks.run(in: directory)
+        try await StandingKeyChecks.run(in: directory)
         try checkRules(in: directory.appendingPathComponent("rules-home"))
 
         let store = ChecklistStore(directory: directory.appendingPathComponent("checklists"))

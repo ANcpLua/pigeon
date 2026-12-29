@@ -179,7 +179,9 @@ enum MailQueuePanelChecks {
         let lists = mail.showsArchive ? [] : [mail.inbox.isEmpty ? nil : mail.forYouButton, mail.sent.isEmpty ? nil : mail.fromYouButton, mail.notReadButton]
         let head = (mail.showsArchive ? [MailQueueView.showQueueTitle]
             : mail.archiveCount != nil ? [MailQueueView.showArchiveTitle] : []) + lists.compactMap { $0?.title }
-        let buttons = all.compactMap { $0 as? MailQueueKeyButton }
+        // The one that turns macOS' question off stands with the message, above the mail.
+        let above = [SendAsNote.stopTitle, SendAsNote.askTitle]
+        let buttons = all.compactMap { $0 as? MailQueueKeyButton }.filter { !above.contains($0.title) }
         guard buttons.map(\.title).sorted() == (titles + head).sorted(), buttons.allSatisfy(\.canBecomeKeyView) else {
             throw LinkFailure("The mail queue window's buttons are not the stops for Tab that it should have: \(buttons.map(\.title)).")
         }
@@ -195,7 +197,7 @@ enum MailQueuePanelChecks {
                 if responder === text {
                     stops.append("text")
                 } else if let button = responder as? MailQueueKeyButton {
-                    stops.append(button.title)
+                    if !above.contains(button.title) { stops.append(button.title) }
                 } else if responder is MailQueueLockControl {
                     stops.append("lock")
                 }

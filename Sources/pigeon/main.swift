@@ -16,7 +16,8 @@ Usage: open -a Pigeon, for the window
 Carries mail and checklists between the agents on this Mac and the chats in the cloud, over the relay.
 
   on, off    turns the link on and off. The program that holds it sees it at once
-  state      prints how the link stands, as JSON; "running" is false when no program holds it
+  state      prints how the link stands, as JSON; "running" is false when no program holds it, and
+             "asksBeforeSendingAsMe" is false while a message as you goes out without Touch ID
   queue      prints the mail that is on its way, as JSON: the 20 that have waited longest, or every one
   answer     sends everybody who wrote to you, or whose mail nobody has read yet, one short answer that you have
              read it. In your own terminal: agent-mail lets no agent write as you
@@ -64,6 +65,8 @@ case ["state"]:
     struct Shown: Encodable {
         let running: Bool
         let on: Bool
+        /// Whether macOS asks for Touch ID or the password for each message that goes out as Alexander.
+        let asksBeforeSendingAsMe: Bool
         let link: MailLinkState?
     }
     let state = folder.state()
@@ -71,7 +74,7 @@ case ["state"]:
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     encoder.dateEncodingStrategy = .iso8601
     do {
-        out(String(decoding: try encoder.encode(Shown(running: state != nil, on: folder.isOn, link: state)), as: UTF8.self))
+        out(String(decoding: try encoder.encode(Shown(running: state != nil, on: folder.isOn, asksBeforeSendingAsMe: StandingKey().asks, link: state)), as: UTF8.self))
     } catch { fail(error.localizedDescription, 1) }
 case ["queue"], ["queue", "--unlimited"]:
     do { out(try MailQueueReading.printed(unlimited: arguments.count == 2)) } catch {

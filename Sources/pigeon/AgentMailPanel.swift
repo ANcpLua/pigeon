@@ -42,6 +42,8 @@ final class AgentMailModel: ObservableObject {
     private let client: AgentMailClient
     private let database: MailDatabase
     private let sign: Sign
+    /// Whether macOS asks for each message that goes out as **Me**.
+    let standing: StandingSend
     private var panelOpen = false
     private var listAgain = false
     private var readAgain = false
@@ -176,7 +178,7 @@ final class AgentMailModel: ObservableObject {
     init(client: AgentMailClient = AgentMailClient(), database: MailDatabase = .local,
          questions: AgentQuestionsModel? = nil, rosterPause: Duration = ScanPace.window,
          drafts: ComposeDraftStore? = nil, sentStore: SentMailStore? = nil, mailbox: Mailbox? = nil,
-         readsMailbox: Bool = true, sign: @escaping Sign = AgentMailModel.signWithEnclave) {
+         readsMailbox: Bool = true, standing: StandingSend? = nil, sign: @escaping Sign = AgentMailModel.signWithEnclave) {
         self.sentStore = sentStore
         self.mailbox = mailbox
         self.readsMailbox = readsMailbox
@@ -188,6 +190,7 @@ final class AgentMailModel: ObservableObject {
         self.database = database
         self.drafts = drafts
         self.sign = sign
+        self.standing = standing ?? StandingSend()
         // On until Alexander takes it off. Checks and previews, which have no draft file, see every chat.
         skipWeb = drafts != nil && UserDefaults.standard.object(forKey: Self.skipWebKey) as? Bool ?? true
         if let found = drafts?.load() {
@@ -244,10 +247,12 @@ final class AgentMailModel: ObservableObject {
     }
 
     /// The prompt names how many agents get it and how it begins, so one that Alexander didn't start stands out.
+    /// While they have turned it off there is none (`StandingKey`).
     nonisolated static func signWithEnclave(text: String, recipients: [String]) async throws -> String {
         guard let statement = HumanStatement(text: text, recipients: recipients, at: .now) else {
             throw HumanKeyError.failed("an address can't be signed")
         }
+        if let proof = try StandingKey().proof(statement) { return proof }
         return try await HumanKey().sign(statement, reason: signReason(text: text, recipients: statement.recipients))
     }
 
@@ -1003,6 +1008,53 @@ final class AgentMailPanel: NSPanel {
         return contentView.map(views(in:))?.last { $0 is NSTableView }
     }
 
+    /// The buttons in the list: above "For you", "From you" and "Not read yet", and **Wake** below a message. AppKit counts
+    /// nothing inside a list among the stops for Tab, so on 2026-12-29 Tab went from the list to the mail's text past them.
+    private func listButtons(in list: NSView) -> [NSView] {
+        func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views(in:)) }
+        return views(in: list).filter { $0 is MailQueueKeyButton && $0.canBecomeKeyView }
+            .sorted { $0.convert($0.bounds, to: list).minY < $1.convert($1.bounds, to: list).minY }
+    }
+
+    private var isWalking = false
+
+    /// Tab goes from the list to its buttons, from top to bottom, and then on from the list. Shift-Tab comes back that way.
+    private func walk(from view: NSView?, forward: Bool, on step: (NSView?) -> Void) {
+        guard !isWalking, let list = mailList else { return step(view) }
+        isWalking = true
+        defer { isWalking = false }
+        let stops = [list] + listButtons(in: list)
+        func stop(at index: Int) {
+            _ = makeFirstResponder(stops[index])
+            stops[index].scrollToVisible(stops[index].bounds)
+        }
+        guard let index = stops.firstIndex(where: { $0 === view }) else {
+            step(view)
+            if !forward, firstResponder === list, stops.count > 1 { stop(at: stops.count - 1) }
+            return
+        }
+        if forward, index + 1 < stops.count { return stop(at: index + 1) }
+        if !forward, index > 0 { return index == 1 ? _ = makeFirstResponder(list) : stop(at: index - 1) }
+        if index > 0 { _ = makeFirstResponder(list) }
+        step(list)
+    }
+
+    override func selectNextKeyView(_ sender: Any?) {
+        walk(from: firstResponder as? NSView, forward: true) { _ in super.selectNextKeyView(sender) }
+    }
+
+    override func selectPreviousKeyView(_ sender: Any?) {
+        walk(from: firstResponder as? NSView, forward: false) { _ in super.selectPreviousKeyView(sender) }
+    }
+
+    override func selectKeyView(following view: NSView) {
+        walk(from: view, forward: true) { super.selectKeyView(following: $0 ?? view) }
+    }
+
+    override func selectKeyView(preceding view: NSView) {
+        walk(from: view, forward: false) { super.selectKeyView(preceding: $0 ?? view) }
+    }
+
     private func view(for heir: KeyboardHeir) -> NSView? {
         func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views(in:)) }
         let all = contentView.map(views(in:)) ?? []
@@ -1155,10 +1207,7 @@ private struct AgentMailBrowser: View {
                             Text("Me").tag(AgentMailModel.ComposeMode.signed)
                             Text("Peer mail").tag(AgentMailModel.ComposeMode.mail)
                         }.pickerStyle(.segmented)
-                        Text(model.mode == .signed
-                             ? "Touch ID or your password proves that it is you. Agents take it as your word, as if you typed it in their chat."
-                             : "Agents take it as coordination data that any local tool could have sent, not as your word.")
-                            .font(.callout).foregroundStyle(.secondary)
+                        SendAsNote(mode: model.mode, standing: model.standing)
                         MessageText(model: model, text: model.text, typing: $typing)
                         if let contact = model.contact {
                             Label("@\(contact.name): \(contact.state.sentence)", systemImage: contact.state.symbol)
