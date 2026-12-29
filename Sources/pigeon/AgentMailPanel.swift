@@ -640,13 +640,15 @@ final class AgentMailModel: ObservableObject {
         keep([])
     }
 
-    /// The answers go out as peer mail: they allow nothing, and so one click is enough.
+    /// One click is enough: the answers go out as peer mail while macOS asks for each message, and signed as Alexander's while
+    /// they have turned that off. As peer mail, agents asked whether it was them (2026-12-29).
     private func sendAnswers(_ answers: [AnswerAll.Answer], _ words: AnswerAll.Words, leftOut: [(name: String, reason: String)] = [],
                              then settle: @escaping @MainActor ([AnswerAll.Answer]) -> Void) {
         sending = true
         delivery = nil
         Task {
-            var report = AgentMailDeliveryReport(leftOut: leftOut)
+            let standing = standing.key
+            var report = AgentMailDeliveryReport(signed: !standing.asks, leftOut: leftOut)
             var taken: [AnswerAll.Answer] = [], recipients: [SentMail.Recipient] = []
             for answer in answers {
                 let name = answer.peer.messagingName, text = words.text(for: name)
@@ -656,8 +658,9 @@ final class AgentMailModel: ObservableObject {
                     if !report.entries.contains(entry) { report.entries.append(entry) }
                 }
                 do {
-                    let receipt = if let request = answer.request { try await client.reply(to: request, text: text) }
-                        else { try await client.send(to: answer.peer.name, text: text) }
+                    let proof = try HumanStatement(text: text, recipients: [answer.peer.name], at: .now).flatMap(standing.proof)
+                    let receipt = if let request = answer.request { try await client.reply(to: request, text: text, proof: proof) }
+                        else { try await client.send(to: answer.peer.name, text: text, proof: proof) }
                     guard !receipt.acceptedByLocalInbox.isEmpty else { note(.refused("no acceptance")); continue }
                     note(.accepted(state: receipt.state, nudge: receipt.nudge))
                     taken.append(answer)

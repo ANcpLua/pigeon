@@ -35,16 +35,17 @@ enum AnswerAllChecks {
         else:
             text = sys.stdin.read()
             if args[-1] in ("@claude-refuses", "r4"): sys.exit("agent-mail: not now")
-            with (root/"sent").open("a") as f: f.write(json.dumps([args[1], args[-1], text]) + "\\n")
+            with (root/"sent").open("a") as f: f.write(json.dumps([args[1], args[-1], text, args[args.index("--proof") + 1] if "--proof" in args else ""]) + "\\n")
             out = {"id": "m-" + args[-1], "acceptedByLocalInbox": ["it"], "state": "delivered"}
         print(json.dumps(out))
         """.utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
         let mailbox = AgentMailModel.Mailbox(url: root.appendingPathComponent("mailbox.json"))
         let store = SentMailStore(url: root.appendingPathComponent("sent.json"))
+        let standing = StandingSend(StandingKeyChecks.invented(at: root.appendingPathComponent("standing.json")))
         func open() async throws -> AgentMailModel {
             let model = AgentMailModel(client: AgentMailClient(executable: program), database: MailDatabase(url: root.appendingPathComponent("mail.sqlite")),
-                                       sentStore: store, mailbox: mailbox, sign: { _, _ in throw LinkFailure("asked for a signature") })
+                                       sentStore: store, mailbox: mailbox, standing: standing, sign: { _, _ in throw LinkFailure("asked for a signature") })
             model.home = ClaudeHome(root: root.appendingPathComponent("claude"))
             model.refreshRoster()
             model.readInbox()
@@ -88,11 +89,15 @@ enum AnswerAllChecks {
                                       mail(4, from: "claude:s-ended"), mail(5, from: "human:local")], peers: []).mails(in: .unread)
         let senders = AnswerAll.senders(unread, takers: AnswerAll.takers(again.peers))
         try check(Set(senders) == ["claude:s-works", "cloud:s-cloud-07"] && senders.count == 2, "the senders are \(senders)")
+        // While Alexander has turned macOS' question off, the answers are signed as theirs. Before that they asked for nothing.
+        try check(first.allSatisfy { $0[3].isEmpty }, "an answer was signed while macOS asks")
+        try await standing.key.stopAsking()
         var reached: Set<String> = []
         again.answer(senders) { reached = $0 }
         try await settle(again)
         let second = try went().dropFirst(first.count)
         try check(reached == Set(senders) && Set(second.map { $0[1] }) == ["@claude-works", "@claude-cloud-07"], "the answers went to \(second)")
+        try check(second.allSatisfy { $0[3].contains($0[1].dropFirst()) }, "the answers are not signed for their agent: \(second.map { $0[3] })")
         try check(second.first { $0[1] == "@claude-works" }?[2].hasSuffix("it is @works.") == true, "the agent does not learn its name: \(second)")
 
         // Other words, without a build.

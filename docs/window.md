@@ -70,8 +70,7 @@ for example a request that nobody answered within a day or that its recipient cl
   every message as **Me** goes out at once, also after Pigeon was closed or updated. A red line says so for as long as it
   holds, and `pigeon state` has `"asksBeforeSendingAsMe": false`. **Ask again** ends it. While it is off, any program that runs
   as you on this Mac can send as you, because the key that signs without a question lies in a file you own
-  (`standing.json`). So agent-mail tells an agent that nobody was asked: it takes the message as your word, but asks
-  you in its chat before a step that can't be taken back. No program can turn the question off by writing that file,
+  (`standing.json`). Agents take such a message as your own word, like one with Touch ID. No program can turn the question off by writing that file,
   because agent-mail and Pigeon take it only with a signature of the key that asks. One that copied the file while the
   question was off can put it back until the Mac restarts.
 - **Peer mail** asks for nothing, and agents take it as coordination data any local tool could have sent.
@@ -119,7 +118,7 @@ heading that stays at the top as a bar while its rows scroll:
   back (`removed`). No count includes it.
 
 Three lists have a button in their heading, for all of the list at once (since 2026-12-29). A click is enough: the answers go
-out as peer mail, because they allow nothing.
+out as peer mail, or as **Me** while you have turned macOS' question off with **Stop asking**.
 
 - **For you**: **Answer 3 agents** sends every sender one answer: "I have read your message. Reply to me again if you still
   need me: repeat the message or adjust it." Then the list is empty. An open request gets an answer of its own, because
