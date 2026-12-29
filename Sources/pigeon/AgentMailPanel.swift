@@ -1016,7 +1016,8 @@ final class AgentMailPanel: NSPanel {
     /// nothing inside a list among the stops for Tab, so on 2026-12-29 Tab went from the list to the mail's text past them.
     private func listButtons(in list: NSView) -> [NSView] {
         func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views(in:)) }
-        return views(in: list).filter { $0 is MailQueueKeyButton && $0.canBecomeKeyView }
+        // The heading that stays at the top while its rows scroll hangs beside the list, in the scroll view.
+        return views(in: list.enclosingScrollView ?? list).filter { $0 is MailQueueKeyButton && $0.canBecomeKeyView }
             .sorted { $0.convert($0.bounds, to: list).minY < $1.convert($1.bounds, to: list).minY }
     }
 

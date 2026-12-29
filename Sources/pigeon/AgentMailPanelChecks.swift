@@ -204,6 +204,19 @@ enum AgentMailPanelChecks {
         settle(0.1)
         mail.canWake = [mail.sent[0].id]
         mail.selection = question.selectionID
+        // Tab goes through the buttons in the list, from top to bottom, and Shift-Tab back. No key window is needed for this.
+        settle(0.3)
+        guard let list = panel.mailList, panel.makeFirstResponder(list) else { throw LinkFailure("The mail list does not take the keyboard.") }
+        func stops(_ step: () -> Void) -> [String] {
+            (0..<4).compactMap { _ in step(); return (panel.firstResponder as? MailQueueKeyButton)?.title }
+        }
+        let down = stops { panel.selectNextKeyView(nil) }
+        _ = panel.makeFirstResponder(list)
+        for _ in 0..<4 { panel.selectNextKeyView(nil) }
+        let up = stops { panel.selectPreviousKeyView(nil) }
+        guard down == ["Answer 1 agent", "Clear", "Wake", "Answer 2 agents"], up == ["Wake", "Clear", "Answer 1 agent"], panel.firstResponder === list else {
+            throw LinkFailure("Tab goes through the list's buttons as \(down) and back as \(up).")
+        }
         // Dark with macOS' question turned off, light with the button that does it.
         standing.press()
         try wait { !standing.prompting }
