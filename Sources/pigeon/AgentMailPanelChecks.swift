@@ -162,7 +162,8 @@ enum AgentMailPanelChecks {
         print(json.dumps(out))
         """#.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-        let model = AgentQuestionChecks.model(client: AgentMailClient(executable: executable), directory: directory)
+        let standing = StandingSend(StandingKeyChecks.invented(at: directory.appendingPathComponent("standing.json")))
+        let model = AgentQuestionChecks.model(client: AgentMailClient(executable: executable), directory: directory, standing: standing)
         let now = Date()
         func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
         let activity = AgentMailActivity(subagentSessions: ["neon-example-0e"], lastActive: [
@@ -203,6 +204,9 @@ enum AgentMailPanelChecks {
         settle(0.1)
         mail.canWake = [mail.sent[0].id]
         mail.selection = question.selectionID
+        // Dark with macOS' question turned off, light with the button that does it.
+        standing.press()
+        try wait { !standing.prompting }
         var names: [String] = []
         for (name, appearance) in [("message-agents", NSAppearance.Name.darkAqua), ("message-agents-light", .aqua)] {
             panel.appearance = NSAppearance(named: appearance)
@@ -224,6 +228,8 @@ enum AgentMailPanelChecks {
             guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: folder.appendingPathComponent("\(name).png"))
             names.append(name)
+            standing.press()
+            model.mode = .signed
         }
         return names
     }

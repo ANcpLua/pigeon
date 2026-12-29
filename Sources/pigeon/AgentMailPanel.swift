@@ -246,13 +246,17 @@ final class AgentMailModel: ObservableObject {
         }
     }
 
+    /// Asks macOS for the message, unless Alexander turned that question off (`StandingKey`).
+    private func proof(text: String, recipients: [String]) async throws -> String {
+        if let statement = HumanStatement(text: text, recipients: recipients, at: .now), let proof = try standing.key.proof(statement) { return proof }
+        return try await sign(text, recipients)
+    }
+
     /// The prompt names how many agents get it and how it begins, so one that Alexander didn't start stands out.
-    /// While they have turned it off there is none (`StandingKey`).
     nonisolated static func signWithEnclave(text: String, recipients: [String]) async throws -> String {
         guard let statement = HumanStatement(text: text, recipients: recipients, at: .now) else {
             throw HumanKeyError.failed("an address can't be signed")
         }
-        if let proof = try StandingKey().proof(statement) { return proof }
         return try await HumanKey().sign(statement, reason: signReason(text: text, recipients: statement.recipients))
     }
 
@@ -732,7 +736,7 @@ final class AgentMailModel: ObservableObject {
             }
             let proof: String?
             do {
-                proof = signed ? try await sign(text, targets) : nil
+                proof = signed ? try await self.proof(text: text, recipients: targets) : nil
             } catch {
                 // Without the signature nothing goes out.
                 delivery = error.localizedDescription
