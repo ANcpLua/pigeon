@@ -1,0 +1,54 @@
+name: ci
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  macos:
+    # macOS 27 on arm64, the oldest that Pigeon runs on.
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./build.sh
+  relay:
+    # Pigeon and the real relay (ANcpLua/agents-relay) on one machine, over 127.0.0.1, with an invented mail queue and
+    # synthetic credentials: a web chat's `mail_queue`, and what it hears once the Mac's end is gone.
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ANcpLua/agents-relay
+          path: agents-relay
+      - run: swift build -c release
+      - run: swift run --package-path .build/checkouts/vitals selftest mail-queue-fixture "$RUNNER_TEMP/queue" 30
+      - name: Point Pigeon at the relay on 127.0.0.1 and at the invented queue
+        run: |
+          umask 077
+          mkdir -p ~/.config/vitals ~/.local/bin
+          printf 'synthetic-link-token\n' > ~/.config/vitals/relay-link-token
+          printf '%s\n' '{"keys":[{"name":"Agents Relay Link Token","kind":"file","path":"~/.config/vitals/relay-link-token","note":"Synthetic."}]}' > ~/.config/vitals/keys.json
+          # agent-mail lives in a private repository. The link only needs an answer from it; the queue is read from
+          # the store, without agent-mail.
+          printf '%s\n' '#!/bin/sh' 'case "$1" in _notices-pop) echo "{\"notices\":[],\"cancellations\":[]}" ;; *) echo "[]" ;; esac' > ~/.local/bin/agent-mail
+          # The relay's test starts the Mac's end as it was called in Vitals.
+          printf '%s\n' '#!/bin/sh' "pigeon='$PWD/.build/release/pigeon'" 'case "$1" in bar) exec "$pigeon" link ;; mail-queue) shift; exec "$pigeon" queue "$@" ;; esac' > "$RUNNER_TEMP/mac-end"
+          chmod 700 ~/.local/bin/agent-mail "$RUNNER_TEMP/mac-end"
+          defaults write dev.ancplua.vitals MailQueueStoreDirectory -string "$RUNNER_TEMP/queue"
+          .build/release/pigeon on
+      - name: A web chat asks the relay for the queue
+        working-directory: agents-relay
+        env:
+          VITALS_BIN: ${{ runner.temp }}/mac-end
+          PIGEON_URL: ws://127.0.0.1:8080/link
+        run: cargo test --locked --test http -- --ignored --nocapture the_real_vitals
+      - if: failure()
+        run: /usr/bin/log show --last 10m --style compact --predicate 'subsystem == "dev.ancplua.pigeon"' | tail -60
