@@ -192,6 +192,13 @@ enum AgentMailPanelChecks {
         let question = AgentMailModel.InboxRow(message: AgentMailMessage(from: "claude-example-0b", text: "Which sample shall I take?",
                                                                          replyID: "sample-request", inReplyTo: nil))
         mail.inbox = [question]
+        mail.sent = [SentMail(at: ago(4), text: "Going to sleep. Work on without me.", recipients: [
+            .init(name: "localOrchestrator-41", inboxID: "claude:a", messageID: "a", state: .read),
+            .init(name: "localWorker-42", inboxID: "claude:b", messageID: "b", state: .read),
+            .init(name: "localOrchestrator-43", inboxID: "claude:c", messageID: "c", state: .waits("waits quietly")),
+        ]), SentMail(at: ago(12), text: "Please draw the map first.", recipients: [
+            .init(name: "localWorker-42", inboxID: "claude:b", messageID: "d", state: .read),
+        ])]
         mail.selection = question.selectionID
         var names: [String] = []
         for (name, appearance) in [("message-agents", NSAppearance.Name.darkAqua), ("message-agents-light", .aqua)] {

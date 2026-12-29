@@ -60,6 +60,10 @@ final class MailQueueModel: ObservableObject {
     private var settling: Task<Void, Never>?
     /// Alexander's own mailbox, which stands above the mail between agents. The window fills it.
     @Published var inbox: [AgentMailModel.InboxRow] = []
+    /// What Alexander sent from this window, with who has read it. The window fills it.
+    @Published var sent: [SentMail] = []
+    /// Each whole reading of the store, for whoever follows a mail in it.
+    let queueRead = PassthroughSubject<(queue: MailQueue, began: Date), Never>()
     /// Turns Compose to an answer to a mail in that mailbox.
     var reply: @MainActor (AgentMailModel.InboxRow) -> Void = { _ in }
     /// The roster's present name for the sender of a mail in that mailbox.
@@ -294,6 +298,7 @@ final class MailQueueModel: ObservableObject {
     private func readOnce(onlyIfChanged: Bool) async {
         let store = store
         let wantsArchive = showsArchive
+        let began = Date()
         let result = await Task.detached(priority: .utility) {
             store.read(onlyIfChanged: onlyIfChanged, archive: wantsArchive)
         }.value
@@ -312,6 +317,8 @@ final class MailQueueModel: ObservableObject {
             let fresh = MailQueue(rows: snapshot.rows, peers: snapshot.peers,
                                   removing: remover?.center.underwayKeys ?? [], truncated: snapshot.truncated) { names($0) }
             if fresh != queue { queue = fresh }
+            // One that was cut short says nothing about a mail that is not in it.
+            if !snapshot.truncated { queueRead.send((fresh, began)) }
             if keepsRemoved != snapshot.keepsRemoved { keepsRemoved = snapshot.keepsRemoved }
             let count = snapshot.archive.map { MailArchive.Count(total: $0.total, neverRead: $0.neverRead) }
             if archiveCount != count { archiveCount = count }
@@ -565,7 +572,7 @@ struct MailQueueView: View {
     var body: some View {
         let shown = model.drawn
         let archive = model.shownArchive
-        let nothing = model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty
+        let nothing = model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty && model.sent.isEmpty
         VStack(alignment: .leading, spacing: 0) {
             header(shown, archive)
             Divider()
@@ -712,7 +719,7 @@ struct MailQueueView: View {
 
     @ViewBuilder
     private func list(_ shown: MailQueue, _ archive: MailArchive) -> some View {
-        if model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty {
+        if model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty && model.sent.isEmpty {
             VStack(spacing: 6) {
                 if model.loaded, !awaitsArchive(archive) {
                     Image(systemName: model.showsArchive ? "archivebox" : "tray")
@@ -760,6 +767,13 @@ struct MailQueueView: View {
                         }
                     } header: {
                         MailQueueHeading("For you · \(model.inbox.count)")
+                    }
+                }
+                if !model.sent.isEmpty {
+                    Section {
+                        ForEach(model.sent) { mail in SentMailRow(mail: mail, now: model.now).selectionDisabled() }
+                    } header: {
+                        MailQueueHeading("From you, last 24 hours · \(model.sent.count)")
                     }
                 }
                 ForEach(QueuedMail.Group.allCases, id: \.self) { group in
@@ -817,7 +831,7 @@ struct MailQueueView: View {
         } else if let mail = model.opened {
             MailQueueDetailView(model: model, mail: mail, left: model.openedLeft)
         } else {
-            Text((model.showsArchive ? model.shownArchive.isEmpty : model.drawn.mails.isEmpty && model.inbox.isEmpty) ? "" : "Select a mail to read it.")
+            Text((model.showsArchive ? model.shownArchive.isEmpty : model.drawn.mails.isEmpty && model.inbox.isEmpty && model.sent.isEmpty) ? "" : "Select a mail to read it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

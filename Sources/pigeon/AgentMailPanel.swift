@@ -136,10 +136,16 @@ final class AgentMailModel: ObservableObject {
     @Published private(set) var listError: String?
     @Published private(set) var inboxError: String?
     @Published private(set) var delivery: String?
+    /// What went out in the last day, newest first, and who has read it.
+    @Published private(set) var sent: [SentMail]
+    private let sentStore: SentMailStore?
 
     init(client: AgentMailClient = AgentMailClient(), database: MailDatabase = .local,
          questions: AgentQuestionsModel? = nil, rosterPause: Duration = ScanPace.window,
-         drafts: ComposeDraftStore? = nil, sign: @escaping Sign = AgentMailModel.signWithEnclave) {
+         drafts: ComposeDraftStore? = nil, sentStore: SentMailStore? = nil,
+         sign: @escaping Sign = AgentMailModel.signWithEnclave) {
+        self.sentStore = sentStore
+        sent = sentStore?.load() ?? []
         self.rosterPause = rosterPause
         self.client = client
         self.questions = questions ?? AgentQuestionsModel(client: client)
@@ -363,6 +369,20 @@ final class AgentMailModel: ObservableObject {
             && (replyingTo != nil || (toAll ? !recipients.isEmpty : !selection.isEmpty))
     }
 
+    /// The mail that is on its way has changed: what is no longer there was read.
+    func follow(_ queue: MailQueue, began: Date) {
+        var now = sent
+        for index in now.indices { now[index].follow(queue, began: began) }
+        if now != sent { keep(now) }
+    }
+
+    private func keep(_ mails: [SentMail]) {
+        sent = mails
+        do { try sentStore?.save(mails) } catch {
+            Self.log.error("sent mail not kept: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     func refreshRoster() {
         guard !listing else { listAgain = true; return }
         listing = true
@@ -490,6 +510,11 @@ final class AgentMailModel: ObservableObject {
             let peer = roster.first { $0.name == name } ?? roster.first { $0.answers(to: name) }
             return .init(name: peer?.messagingName ?? name, hosted: peer?.harnessKind == .cloud, outcome: outcome)
         }
+        var recipients: [SentMail.Recipient] = []
+        func note(_ name: String, _ receipt: AgentMailReceipt) {
+            guard let id = receipt.id, let peer = roster.first(where: { $0.name == name }) ?? roster.first(where: { $0.answers(to: name) }) else { return }
+            recipients.append(.init(name: peer.messagingName, inboxID: "\(peer.harness):\(peer.session)", messageID: id))
+        }
         // The receipt says, too, whom the message did not go to: for "All agents" everybody left out, and of the
         // agents ticked by name those that can't get it any more.
         let skipped = audience.leftOut.filter { all || lapsed.contains($0.peer.name) }
@@ -506,7 +531,10 @@ final class AgentMailModel: ObservableObject {
         sending = true
         delivery = nil
         Task {
-            defer { sending = false }
+            defer {
+                sending = false
+                if !recipients.isEmpty { keep([SentMail(text: text, recipients: recipients)] + sent) }
+            }
             let proof: String?
             do {
                 proof = signed ? try await sign(text, targets) : nil
@@ -527,6 +555,7 @@ final class AgentMailModel: ObservableObject {
                         report.entries.append(entry(reply.message.from, .refused("no acceptance")))
                     } else {
                         report.entries.append(entry(reply.message.from, .accepted(state: receipt.state, nudge: receipt.nudge)))
+                        note(reply.message.from, receipt)
                         if let index = inbox.firstIndex(where: { $0.id == reply.id }) { inbox[index].answered = true }
                         replyingTo = nil
                     }
@@ -541,6 +570,7 @@ final class AgentMailModel: ObservableObject {
                         let receipt = try await client.send(to: name, text: text, requestReply: requested, proof: proof)
                         if receipt.acceptedByLocalInbox.contains(name) {
                             report.entries.append(entry(name, .accepted(state: receipt.state, nudge: receipt.nudge)))
+                            note(name, receipt)
                             if !all { selection.remove(name) }
                         } else {
                             report.entries.append(entry(name, .refused("no acceptance")))
@@ -570,6 +600,8 @@ final class AgentMailPanel: NSPanel {
     /// The mail between agents and Alexander's own, below the message.
     let mail: MailQueueModel
     private var inboxWatch: AnyCancellable?
+    private var sentWatch: AnyCancellable?
+    private var queueWatch: AnyCancellable?
     var onClose: (() -> Void)?
     /// Where the window's place and size are kept. Checks pass none.
     private let defaults: UserDefaults?
@@ -592,6 +624,9 @@ final class AgentMailPanel: NSPanel {
         // The list draws the mailbox from its own model, so that a letter typed above redraws no row of it.
         // On a test queue Alexander's mailbox stays out, so that a proof and its pictures show invented mail alone.
         if !mail.isTestQueue { inboxWatch = model.$inbox.sink { [weak mail] rows in mail?.inbox = rows } }
+        // What this window sent, and the store's word on it.
+        sentWatch = model.$sent.sink { [weak mail] sent in mail?.sent = sent }
+        queueWatch = mail.queueRead.sink { [weak model] reading in model?.follow(reading.queue, began: reading.began) }
         let isTestQueue = mail.isTestQueue
         mail.reply = { [weak model] row in
             guard let model, !model.sending else { return }

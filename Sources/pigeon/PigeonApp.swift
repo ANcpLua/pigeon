@@ -6,7 +6,7 @@ import VitalsKernel
 /// closed window costs nothing. The link to the cloud is another process and goes on.
 @MainActor
 final class PigeonApp: NSObject, NSApplicationDelegate {
-    private lazy var model = AgentMailModel(drafts: ComposeDraftStore())
+    private lazy var model = AgentMailModel(drafts: ComposeDraftStore(), sentStore: SentMailStore())
     private var panel: AgentMailPanel?
     private var requests: FileWatch?
     private let box = ComposeRequestBox()
