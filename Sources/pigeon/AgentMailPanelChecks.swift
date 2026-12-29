@@ -252,6 +252,12 @@ enum AgentMailPanelChecks {
         try Data().write(to: installed, options: .atomic)
         renewal.look()
         try draw("message-agents-light", .aqua)
+        // Both lists hold more than fits, and each shows its bar without anybody scrolling.
+        func views(in view: NSView) -> [NSView] { [view] + view.subviews.flatMap(views(in:)) }
+        let lists = (panel.contentView.map(views(in:)) ?? []).compactMap { ($0 as? NSTableView)?.enclosingScrollView }
+        guard lists.count == 2, lists.allSatisfy({ $0.scrollerStyle == .legacy && $0.hasVerticalScroller && $0.verticalScroller?.isHidden == false }) else {
+            throw LinkFailure("A list with more than fits shows no scroll bar: \(lists.map { ($0.scrollerStyle.rawValue, $0.verticalScroller?.isHidden) }).")
+        }
         // One click empties the whole view, and the mail is still there.
         let listed = mail.summary
         mail.clearAll()

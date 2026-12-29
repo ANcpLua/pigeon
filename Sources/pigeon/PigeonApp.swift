@@ -15,6 +15,7 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
     private let renewal = Renewal()
 
     static func run() -> Never {
+        ScrollBars.stay()
         let app = NSApplication.shared
         let delegate = PigeonApp()
         app.delegate = delegate

@@ -11,10 +11,8 @@ enum AnswerAll {
     enum Words: String {
         case forYou = "AnswerForYou", notRead = "AnswerNotRead"
 
-        static var settings: UserDefaults { UserDefaults(suiteName: "dev.ancplua.pigeon") ?? .standard }
-
         /// - Parameter name: The agent's name in Vitals and in the list, which it is to use in its reply.
-        func text(for name: String, in defaults: UserDefaults = settings) -> String {
+        func text(for name: String, in defaults: UserDefaults = MailCleared.settings) -> String {
             let own = defaults.string(forKey: rawValue) ?? ""
             return (own.isEmpty ? standard : own).replacingOccurrences(of: "{name}", with: "@" + name)
         }
@@ -148,8 +146,8 @@ enum AnswerCommand {
             guard case .success(let read)? = MailQueueStore(url: store.url).read(includeText: false) else {
                 throw LinkFailure("agent-mail's store cannot be read.")
             }
-            let now = MailCleared.now(MailQueue(rows: read.rows, peers: read.peers, truncated: read.truncated))
-            MailCleared.save(now, to: AnswerAll.Words.settings)
+            let now = MailCleared(of: MailQueue(rows: read.rows, peers: read.peers, truncated: read.truncated))
+            MailCleared.save(now)
             model.putAway(now.at)
             return ("The view is empty. Every mail still reaches its agent.", true)
         }

@@ -111,6 +111,7 @@ case ["window-selftest"]:
         out("PASS  window: agents, message, mail, questions and what is taken back")
     } catch { fail(String(describing: error), 1) }
 case let words where words.count == 2 && words[0] == "preview":
+    ScrollBars.stay()
     NSApplication.shared.setActivationPolicy(.accessory)
     do { for name in try AgentMailPanelChecks.writePreviews(to: URL(fileURLWithPath: words[1])) { out(name) } }
     catch { fail(String(describing: error), 1) }

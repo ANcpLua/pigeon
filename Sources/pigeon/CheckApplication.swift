@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 enum CheckApplication {
     static func start() {
+        ScrollBars.stay()
         NSApplication.shared.setActivationPolicy(.accessory)
         typealias Plain = @convention(c) (NSWindow, Selector) -> Void
         typealias WithSender = @convention(c) (NSWindow, Selector, AnyObject?) -> Void

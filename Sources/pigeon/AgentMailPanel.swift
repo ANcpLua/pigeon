@@ -1159,11 +1159,9 @@ private struct AgentMailBrowser: View {
             .sheet(item: $model.discussion) { question in discussionSheet(question) }
     }
 
-    /// The message's share of the page. It is fixed, so that the mail below keeps its place whatever stands above
-    /// it, and the mail has the larger share: a mail with its buttons needs it.
-    static func messageHeight(in total: CGFloat, questions: Bool) -> CGFloat {
-        max((total * 0.42).rounded(), 340) + (questions ? 160 : 0)
-    }
+    /// The message's share of the page as Alexander left it. Until they move the line it is fixed, so that the mail below keeps
+    /// its place whatever stands above it, and the mail has the larger share: a mail with its buttons needs it.
+    @AppStorage("MessageShare") private var share = 0.0
 
     private func page(height: CGFloat) -> some View {
         VStack(spacing: 0) {
@@ -1257,11 +1255,12 @@ private struct AgentMailBrowser: View {
                 }.disabled(model.sending)
             }
             .padding(EdgeInsets(top: 12, leading: 16, bottom: 10, trailing: 16))
-            .frame(height: Self.messageHeight(in: height, questions: showsQuestions))
-            Divider()
+            .frame(height: PageLine.upper(of: height, share: share) + (showsQuestions ? 160 : 0))
+            PageLine(total: height, now: PageLine.upper(of: height, share: share) / max(height, 1), share: $share)
             MailQueueView(model: mail)
                 .frame(maxHeight: .infinity)
         }
+        .coordinateSpace(.named(PageLine.space))
     }
 
     @ViewBuilder

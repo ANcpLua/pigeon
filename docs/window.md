@@ -134,8 +134,8 @@ out as peer mail, or as **Me** while you have turned macOS' question off with **
 
 **Clear all** beside the counts empties the whole view with one click. Nobody gets an answer, no mail is taken back, and each
 still reaches its agent. What comes after the click is listed as before. A line says when it was and how many older mails
-are hidden, and **Show them** lists them again. The number on **Messages** in Vitals still counts them, and so does
-`pigeon queue`. A request somebody sent you goes on waiting for its answer.
+are hidden, and **Show them** lists them again. The number on **Messages** in Vitals goes with them and
+comes back with them. `pigeon queue` still has them all. A request somebody sent you goes on waiting for its answer.
 
 In your own terminal `pigeon answer for-you`, `pigeon answer not-read`, `pigeon clear from-you` and `pigeon clear all` do the same while the
 window is closed. In an agent's shell agent-mail refuses the two answers, because a chat writes as itself. Other words need no
@@ -207,6 +207,10 @@ button stands what a message meets, and **Message agents** says it again above *
   and this Mac still has its conversation, **Copy reopen command** stands in the button's place. Run the command in a
   terminal; once the session is back, you can message it.
 - **No longer there**, or not reachable: the line says so and there is no button.
+
+Where a list or a text has more than fits, its scroll bar is there all the time and can be dragged, whatever macOS is set to
+(since 2026-12-29). The line between the message and the mail moves: drag it, or reach it with Tab and press the up and down
+arrows. It stays where you leave it.
 
 With the keyboard, the arrow keys move through the list, and Tab goes from the list to the
 mail's text, to each button and back to the list; Shift-Tab goes the other way and Space
