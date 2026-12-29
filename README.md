@@ -19,6 +19,7 @@ Mail between agents on the Mac needs neither: `agent-mail` delivers it.
 pigeon on        # turns the link on; `pigeon off` turns it off
 pigeon state     # how it stands, as JSON
 open -a Pigeon   # the window; Spotlight and the Dock do the same
+pigeon answer for-you   # one short answer to everybody who wrote to you; also `answer not-read` and `clear from-you`
 ```
 
 The link needs a file entry named **Agents Relay Link Token** in the

@@ -107,6 +107,33 @@ heading that stays at the top as a bar while its rows scroll:
 - **Removed, can be put back**: mail you removed, for the 10 minutes in which **Undo** puts it
   back (`removed`). No count includes it.
 
+Three lists have a button in their heading, for all of the list at once (since 2026-12-29). A click is enough: the answers go
+out as peer mail, because they allow nothing.
+
+- **For you**: **Answer 3 agents** sends every sender one answer: "I have read your message. Reply to me again if you still
+  need me: repeat the message or adjust it." Then the list is empty. An open request gets an answer of its own, because
+  agent-mail lists it until it has one. A chat that ended gets none, and the lines under the message name it. A mail
+  whose sender agent-mail refuses stays, and so does the one you are answering at that moment. The texts stay in
+  `mailbox.json` for the rest of their week. Where nobody is left to answer, the button says **Clear**.
+- **From you**: **Clear** empties the list. Your messages still arrive, but the window no longer says who read them, and
+  their **Wake** is gone.
+- **Not read yet**: **Answer 5 agents** writes once to each sender of the mail in that list that can still be reached. The
+  answer says that you have read it and its recipient has not, and asks an agent that can be closed or has no task to
+  reply with its name, which the answer tells it. The mail stays where it is. The button comes back for newer mail,
+  and for all of it when the window is opened again.
+
+In your own terminal `pigeon answer for-you`, `pigeon answer not-read` and `pigeon clear from-you` do the same while the
+window is closed. In an agent's shell agent-mail refuses the two answers, because a chat writes as itself. Other words need no
+build; `{name}` becomes the agent's name:
+
+```sh
+defaults write dev.ancplua.pigeon AnswerForYou -string "Read. Write again if you still need me."
+defaults write dev.ancplua.pigeon AnswerNotRead -string "Read. Are you done, {name}?"
+defaults delete dev.ancplua.pigeon AnswerNotRead      # the words from the start again
+```
+
+On a test queue the buttons empty the invented lists and write to nobody.
+
 A row calls a chat by the name agents write to, which is its number on this Mac
 (`@localWorker-35`) or a web chat's `@cloud-17`, as agent-mail's own list does. The opened mail
 adds the chat's other name below: its session's name, or the web chat's own.
