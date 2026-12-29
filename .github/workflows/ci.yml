@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ./build.sh
+      # These open windows and take the keyboard for seconds, so they do not run on a Mac that somebody types on.
+      - run: .build/release/pigeon window-selftest
   relay:
     # Pigeon and the real relay (ANcpLua/agents-relay) on one machine, over 127.0.0.1, with an invented mail queue and
     # synthetic credentials: a web chat's `mail_queue`, and what it hears once the Mac's end is gone.

@@ -7,7 +7,7 @@ could have told an agent about it.
 | Part | What it does | State |
 | --- | --- | --- |
 | `pigeon link` | holds the one connection to the relay, over which the chats in the cloud get mail and checklists | here since 2026-12-29 |
-| Message agents, Mail queue | the windows to write to agents and to see what waits | still in Vitals, next to move |
+| [Message agents](docs/window.md) | the window to write to agents, with who works, who sleeps and who has read what, and the mail between agents below | here since 2026-12-29 |
 | Emergency trigger | ends a stuck Vitals and wakes the agents, by holding the mouse in a corner | [Vitals pull request 90](https://github.com/ANcpLua/vitals/pull/90) |
 
 Mail between agents on the Mac needs neither: `agent-mail` delivers it.
@@ -18,6 +18,7 @@ Mail between agents on the Mac needs neither: `agent-mail` delivers it.
 ./install.sh     # builds, checks, installs ~/Applications/Pigeon.app and has launchd keep the link running
 pigeon on        # turns the link on; `pigeon off` turns it off
 pigeon state     # how it stands, as JSON
+open -a Pigeon   # the window; Spotlight and the Dock do the same
 ```
 
 The link needs a file entry named **Agents Relay Link Token** in the
@@ -40,7 +41,9 @@ is described in [Vitals' README](https://github.com/ANcpLua/vitals#hosted-agents
 | --- | --- |
 | `~/Library/Application Support/Pigeon/on` | exists while the link is turned on |
 | `~/Library/Application Support/Pigeon/state.json` | how the link stands; true only while `running.lock` is held, which `pigeon state` looks at |
-| `~/Library/Application Support/Vitals/` | the checklists, `agent-mail-links.json` and `mail-retractions.json`, shared with Vitals |
+| `~/Library/Application Support/Vitals/` | the checklists, `agent-mail-links.json`, `mail-retractions.json`, `message-draft.json` and `question-polls.json`, shared with Vitals or taken over from it |
+| `~/Library/Application Support/Pigeon/sent.json` | what was sent from the window in the last day, and who has read it |
+| `~/Library/Application Support/Pigeon/compose.json` | what a button in Vitals asks the window to begin with; gone once the window has it |
 | the macOS log | `log show --last 1h --predicate 'subsystem == "dev.ancplua.pigeon"'` |
 
 ## Take it back
