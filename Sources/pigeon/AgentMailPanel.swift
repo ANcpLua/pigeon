@@ -504,6 +504,8 @@ final class AgentMailModel: ObservableObject {
     nonisolated static func lastActive(_ peers: [AgentMailPeer], listings: [String: AgentMailListing] = [:], listedAt: Date = .now,
                                        home: ClaudeHome = ClaudeHome()) -> [String: Date] {
         var last: [String: Date] = [:]
+        // One moment for all who work, and the same for a minute: they stay in their order, and the page is not drawn for it.
+        let now = Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
         for peer in peers {
             let session = peer.session.lowercased()
             let file: URL? = switch peer.harnessKind {
@@ -511,7 +513,7 @@ final class AgentMailModel: ObservableObject {
             case .agy: GeminiHome().transcriptURL(for: session)
             default: nil
             }
-            if peer.live { last[session] = .now }
+            if peer.live { last[session] = now }
             else if let at = peer.lastCallAt { last[session] = at }
             else if let file, let at = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date { last[session] = at }
             else if let idle = listings[peer.name]?.idleSeconds { last[session] = listedAt.addingTimeInterval(-idle) }
