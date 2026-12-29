@@ -63,6 +63,10 @@ for example a request that nobody answered within a day or that its recipient cl
   the recipients and the time, once for all recipients. agent-mail checks the signature when an agent reads the
   mail and then tells it that this is your own word, as if you had typed it in its chat. An agent can press the
   button, but not confirm the prompt: refuse one you did not start. If you cancel, nothing is sent and the draft stays.
+  **Stop asking** beside that line ends the question for each message (since 2026-12-29): macOS asks once, and every
+  message as **Me** after that goes out at once. A red line says so for as long as it holds. **Ask again** ends it, and so do
+  quitting Pigeon and a signature that fails. No file holds the answer. While it holds, the prompt no longer
+  protects you: an agent that can click on this Mac can send as you.
 - **Peer mail** asks for nothing, and agents take it as coordination data any local tool could have sent.
 
 A hosted `@cloud-` chat gets both as peer mail, because the relay carries no signature; after a message sent as **Me**

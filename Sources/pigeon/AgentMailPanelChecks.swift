@@ -44,7 +44,7 @@ enum AgentMailPanelChecks {
         let signer = Signer()
         let model = AgentQuestionChecks.model(client: AgentMailClient(executable: executable), directory: directory,
                                    database: MailDatabase(url: directory.appendingPathComponent("mail.sqlite")),
-                                   sign: signer.sign)
+                                   confirm: signer.confirm, sign: signer.sign)
         // A letter reaches the text and draws neither the page nor the agents' cards.
         var pageDraws = 0, textDraws = 0
         let watches = [model.objectWillChange.sink { pageDraws += 1 }, model.text.objectWillChange.sink { textDraws += 1 }]
@@ -108,6 +108,7 @@ enum AgentMailPanelChecks {
         }
         guard signer.calls.isEmpty else { throw LinkFailure("Peer mail asked for a signature.") }
         try checkSignedMail(model, signer: signer, directory: directory, sent: lines.count)
+        try checkStandingConfirmation(model, signer: signer)
         try checkLapsedTick(model, signer: signer, directory: directory)
         panel.close()
         try checkDraftKept(executable: executable, directory: directory)
@@ -234,12 +235,19 @@ enum AgentMailPanelChecks {
 
     /// Stands in for the Secure Enclave, whose prompt only Alexander can answer.
     final class Signer: @unchecked Sendable {
-        var calls: [(text: String, recipients: [String])] = []
+        var calls: [(text: String, recipients: [String], confirmation: HumanConfirmation?)] = []
         var refuses = false
-        func sign(text: String, recipients: [String]) async throws -> String {
-            calls.append((text, recipients))
+        /// How often macOS' prompt for all messages would have been shown.
+        var questions = 0
+        func sign(text: String, recipients: [String], confirmation: HumanConfirmation?) async throws -> String {
+            calls.append((text, recipients, confirmation))
             if refuses { throw HumanKeyError.cancelled }
             return "PROOF\(calls.count)"
+        }
+        func confirm() async throws -> HumanConfirmation {
+            questions += 1
+            if refuses { throw HumanKeyError.cancelled }
+            return HumanConfirmation()
         }
     }
 
@@ -298,6 +306,52 @@ enum AgentMailPanelChecks {
               AgentMailModel.signReason(text: "Ja", recipients: ["a"]) == "send “Ja” to @a as you" else {
             throw LinkFailure("The prompt does not say what is signed: \(long)")
         }
+    }
+
+    /// **Stop asking** asks once and holds for each message after it. **Ask again**, and an answer that macOS no longer
+    /// takes, bring the question for each message back.
+    private static func checkStandingConfirmation(_ model: AgentMailModel, signer: Signer) throws {
+        let standing = model.standing
+        let before = signer.calls.count
+        func send() throws {
+            model.mode = .signed
+            model.toAll = false
+            model.requestReply = false
+            model.selection = ["first"]
+            model.draft = "Test body"
+            model.send()
+            try wait { !model.sending }
+        }
+        guard standing.held == nil, signer.questions == 0 else { throw LinkFailure("Send as Me starts without its question.") }
+        signer.refuses = true
+        standing.turnOn()
+        try wait { !standing.asking }
+        guard standing.held == nil, standing.problem == nil else { throw LinkFailure("A refused prompt turned the question off.") }
+        signer.refuses = false
+        standing.turnOn()
+        try wait { !standing.asking }
+        standing.turnOn()
+        guard let held = standing.held, signer.questions == 2 else {
+            throw LinkFailure("Stop asking asked \(signer.questions) times, or did not hold.")
+        }
+        try send()
+        try send()
+        standing.turnOff()
+        try send()
+        let used = signer.calls.dropFirst(before).map(\.confirmation)
+        guard used.count == 3, used[0] === held, used[1] === held, used[2] == nil, model.draft.isEmpty else {
+            throw LinkFailure("Two messages after Stop asking and one after Ask again did not sign that way.")
+        }
+        standing.turnOn()
+        try wait { !standing.asking }
+        signer.refuses = true
+        try send()
+        signer.refuses = false
+        guard standing.held == nil, model.draft == "Test body", signer.questions == 3 else {
+            throw LinkFailure("An answer that macOS no longer takes stayed on, or the text was lost.")
+        }
+        model.draft = ""
+        model.selection = []
     }
 
     /// A tick can be older than the list. An agent that is out of reach by the time of Send gets nothing, loses its

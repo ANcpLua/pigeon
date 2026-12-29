@@ -35,11 +35,13 @@ final class AgentMailModel: ObservableObject {
     /// the agent that it is Alexander's word. "Peer mail" is what any local tool can send.
     enum ComposeMode { case signed, mail }
     private static let log = Logger(subsystem: "dev.ancplua.pigeon", category: "draft")
-    typealias Sign = @Sendable (_ text: String, _ recipients: [String]) async throws -> String
+    typealias Sign = @Sendable (_ text: String, _ recipients: [String], _ confirmation: HumanConfirmation?) async throws -> String
 
     private let client: AgentMailClient
     private let database: MailDatabase
     private let sign: Sign
+    /// On, **Me** goes out without a question for each message.
+    let standing: StandingConfirmation
     private var panelOpen = false
     private var listAgain = false
     private var readAgain = false
@@ -174,7 +176,8 @@ final class AgentMailModel: ObservableObject {
     init(client: AgentMailClient = AgentMailClient(), database: MailDatabase = .local,
          questions: AgentQuestionsModel? = nil, rosterPause: Duration = ScanPace.window,
          drafts: ComposeDraftStore? = nil, sentStore: SentMailStore? = nil, mailbox: Mailbox? = nil,
-         readsMailbox: Bool = true, sign: @escaping Sign = AgentMailModel.signWithEnclave) {
+         readsMailbox: Bool = true, standing: StandingConfirmation? = nil,
+         sign: @escaping Sign = AgentMailModel.signWithEnclave) {
         self.sentStore = sentStore
         self.mailbox = mailbox
         self.readsMailbox = readsMailbox
@@ -186,6 +189,7 @@ final class AgentMailModel: ObservableObject {
         self.database = database
         self.drafts = drafts
         self.sign = sign
+        self.standing = standing ?? StandingConfirmation()
         // On until Alexander takes it off. Checks and previews, which have no draft file, see every chat.
         skipWeb = drafts != nil && UserDefaults.standard.object(forKey: Self.skipWebKey) as? Bool ?? true
         if let found = drafts?.load() {
@@ -242,11 +246,13 @@ final class AgentMailModel: ObservableObject {
     }
 
     /// The prompt names how many agents get it and how it begins, so one that Alexander didn't start stands out.
-    nonisolated static func signWithEnclave(text: String, recipients: [String]) async throws -> String {
+    /// With a `confirmation` macOS shows none (`StandingConfirmation`).
+    nonisolated static func signWithEnclave(text: String, recipients: [String], confirmation: HumanConfirmation?) async throws -> String {
         guard let statement = HumanStatement(text: text, recipients: recipients, at: .now) else {
             throw HumanKeyError.failed("an address can't be signed")
         }
-        return try await HumanKey().sign(statement, reason: signReason(text: text, recipients: statement.recipients))
+        return try await HumanKey().sign(statement, reason: signReason(text: text, recipients: statement.recipients),
+                                         with: confirmation ?? HumanConfirmation())
     }
 
     nonisolated static func signReason(text: String, recipients: [String]) -> String {
@@ -649,6 +655,7 @@ final class AgentMailModel: ObservableObject {
         }
         sending = true
         delivery = nil
+        let confirmation = standing.held
         Task {
             defer {
                 sending = false
@@ -657,9 +664,10 @@ final class AgentMailModel: ObservableObject {
             }
             let proof: String?
             do {
-                proof = signed ? try await sign(text, targets) : nil
+                proof = signed ? try await sign(text, targets, confirmation) : nil
             } catch {
-                // Without the signature nothing goes out.
+                // Without the signature nothing goes out. An answer that macOS no longer takes is none: the next Send asks.
+                standing.turnOff()
                 delivery = error.localizedDescription
                 hasBadNews = true
                 return
@@ -1069,10 +1077,7 @@ private struct AgentMailBrowser: View {
                             Text("Me").tag(AgentMailModel.ComposeMode.signed)
                             Text("Peer mail").tag(AgentMailModel.ComposeMode.mail)
                         }.pickerStyle(.segmented)
-                        Text(model.mode == .signed
-                             ? "Touch ID or your password proves that it is you. Agents take it as your word, as if you typed it in their chat."
-                             : "Agents take it as coordination data that any local tool could have sent, not as your word.")
-                            .font(.callout).foregroundStyle(.secondary)
+                        SendAsNote(mode: model.mode, standing: model.standing)
                         MessageText(model: model, text: model.text, typing: $typing)
                         if let contact = model.contact {
                             Label("@\(contact.name): \(contact.state.sentence)", systemImage: contact.state.symbol)
