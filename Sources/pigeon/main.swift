@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import VitalsCore
 import VitalsKernel
@@ -8,7 +9,8 @@ struct LinkFailure: Error, CustomStringConvertible {
 }
 
 private let help = """
-Usage: pigeon [on | off | state | queue [--unlimited] | link [--wait] | selftest]
+Usage: open -a Pigeon, for the window
+       pigeon [on | off | state | queue [--unlimited] | link [--wait] | selftest]
 
 Carries mail and checklists between the agents on this Mac and the chats in the cloud, over the relay.
 
@@ -82,6 +84,21 @@ case ["selftest"]:
         }
     }
     dispatchMain()
+case ["window-selftest"]:
+    // Opens windows and takes the keyboard for seconds, so CI runs it and nobody's Mac.
+    CheckApplication.start()
+    do {
+        try AgentMailPanelChecks.run()
+        try MailQueuePanelChecks.run()
+        out("PASS  window: agents, message, mail, questions and what is taken back")
+    } catch { fail(String(describing: error), 1) }
+case let words where words.count == 2 && words[0] == "preview":
+    NSApplication.shared.setActivationPolicy(.accessory)
+    do { for name in try AgentMailPanelChecks.writePreviews(to: URL(fileURLWithPath: words[1])) { out(name) } }
+    catch { fail(String(describing: error), 1) }
+case [] where getppid() == 1:
+    // Opened from the Dock, Spotlight or Vitals.
+    PigeonApp.run()
 case [], ["help"], ["-h"], ["--help"]:
     out(help)
 default:
