@@ -106,6 +106,22 @@ enum AnswerAllChecks {
         scratch.defaults.set("Read it, {name}.", forKey: AnswerAll.Words.notRead.rawValue)
         try check(AnswerAll.Words.notRead.text(for: "works", in: scratch.defaults) == "Read it, @works.", "the words cannot be changed")
 
+        // **Clear all** hides what is older than the click, writes to nobody, and **Show them** lists it again.
+        let count = try went().count
+        let old = Date(timeIntervalSinceNow: -60)
+        again.putAway(old)
+        try check(listed(again).isEmpty && (try went().count) == count, "after Clear all the list is \(listed(again))")
+        again.takeBack(old)
+        try check(listed(again) == ["refuses: question"], "Show them lists \(listed(again))")
+        func queue(_ rows: [MailQueueRow], elsewhere: Int) -> MailQueue {
+            MailQueue(rows: rows, peers: [MailQueuePeer(id: "cloud:s-far", name: "far", unreadAtRelay: elsewhere)])
+        }
+        let settings = ScratchDefaults()
+        defer { settings?.remove() }
+        let kept = MailCleared.now(queue([mail(1, from: "claude:s-works")], elsewhere: 3))
+        MailCleared.save(kept, to: settings?.defaults ?? .standard)
+        try check(kept.elsewhere == ["cloud:s-far": 3] && MailCleared.load(from: settings?.defaults ?? .standard) == kept, "the moment is not kept: \(kept)")
+
         again.clearSent()
         try check(again.sent.isEmpty && store.load().isEmpty, "“From you” is not empty")
         try check([0, 1, 5].map(AnswerAll.title) == ["Clear", "Answer 1 agent", "Answer 5 agents"], "the button does not say how many it writes to")

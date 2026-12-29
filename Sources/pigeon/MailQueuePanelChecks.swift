@@ -179,6 +179,7 @@ enum MailQueuePanelChecks {
         let lists = mail.showsArchive ? [] : [mail.inbox.isEmpty ? nil : mail.forYouButton, mail.sent.isEmpty ? nil : mail.fromYouButton, mail.notReadButton]
         let head = (mail.showsArchive ? [MailQueueView.showQueueTitle]
             : mail.archiveCount != nil ? [MailQueueView.showArchiveTitle] : []) + lists.compactMap { $0?.title }
+            + (mail.showsArchive || mail.focus != nil || mail.listsNothing ? [] : [MailQueueModel.clearAllTitle])
         // The one that turns macOS' question off stands with the message, above the mail.
         let above = [SendAsNote.stopTitle, SendAsNote.askTitle]
         let buttons = all.compactMap { $0 as? MailQueueKeyButton }.filter { !above.contains($0.title) }

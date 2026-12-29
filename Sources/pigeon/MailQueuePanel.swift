@@ -126,7 +126,12 @@ final class MailQueueModel: ObservableObject {
     @Published private(set) var lock: WindowLock
     /// The window follows the lock.
     var lockChanged: @MainActor (WindowLock) -> Void = { _ in }
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
+    /// When **Clear all** was pressed last (`ClearAll.swift`).
+    @Published var cleared: MailCleared?
+    /// Puts Alexander's own mail away with the rest, and brings back what went away at that moment.
+    lazy var putAway: @MainActor (Date) -> Void = { [weak self] _ in self?.inbox = [] }
+    var takeBack: @MainActor (Date) -> Void = { _ in }
     static let lockedKey = "mailQueuePanelLocked"
 
     private var isOpen = false
@@ -154,6 +159,7 @@ final class MailQueueModel: ObservableObject {
         self.writePasteboard = writePasteboard
         self.defaults = defaults
         _lock = Published(initialValue: WindowLock(isLocked: defaults.bool(forKey: MailQueueModel.lockedKey)))
+        cleared = isTestQueue ? nil : MailCleared.load(from: defaults)
     }
 
     /// The lock button and Command-L. Nothing but the window's level changes.
@@ -596,7 +602,7 @@ struct MailQueueView: View {
     var body: some View {
         let shown = model.drawn
         let archive = model.shownArchive
-        let nothing = model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty && model.sent.isEmpty
+        let nothing = model.showsArchive ? archive.isEmpty : model.listsNothing
         VStack(alignment: .leading, spacing: 0) {
             header(shown, archive)
             Divider()
@@ -651,7 +657,8 @@ struct MailQueueView: View {
     static let showQueueTitle = "Show the queue"
 
     private func header(_ shown: MailQueue, _ archive: MailArchive) -> some View {
-        let counts = model.showsArchive ? archive.count.text : shown.summary.text
+        // Hidden mail is on its way too, so an emptied view does not say that there is none.
+        let counts = model.showsArchive ? archive.count.text : model.hiddenMails > 0 && model.listsNothing ? "nothing new" : model.summary.text
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
@@ -670,6 +677,10 @@ struct MailQueueView: View {
                         .font(.callout.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("In this list: \(counts)")
+                    if !model.showsArchive, model.focus == nil, !model.listsNothing {
+                        MailQueueButton(MailQueueModel.clearAllTitle, help: "Empties this view. Nobody gets an answer, and every mail still reaches its agent.",
+                                        keyboardGoesTo: .list) { model.clearAll() }
+                    }
                 }
             }
             // The way to the archive and back. It stands in both views at the same place, and is
@@ -688,12 +699,23 @@ struct MailQueueView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            } else if let count = model.archiveCount {
+            } else {
+                if let cleared = model.cleared, model.hiddenMails > 0 {
+                    HStack(spacing: 8) {
+                        Label("Cleared at \(cleared.at.formatted(date: .omitted, time: .shortened)). \(model.hiddenMails) older mails are hidden and still reach their agents.",
+                              systemImage: "eye.slash")
+                            .font(.callout)
+                        Spacer()
+                        MailQueueButton(MailQueueModel.showClearedTitle, help: "Lists them again.", keyboardGoesTo: .list) { model.showCleared() }
+                    }
+                }
+                if let count = model.archiveCount {
                 HStack(spacing: 8) {
                     Label("Archive of what ended chats left unread: \(count.text).", systemImage: "archivebox")
                         .font(.callout)
                     Spacer()
                     MailQueueButton(Self.showArchiveTitle, keyboardGoesTo: .list) { model.showArchive(true) }
+                }
                 }
             }
             if model.isTestQueue {
@@ -743,7 +765,7 @@ struct MailQueueView: View {
 
     @ViewBuilder
     private func list(_ shown: MailQueue, _ archive: MailArchive) -> some View {
-        if model.showsArchive ? archive.isEmpty : shown.isEmpty && model.inbox.isEmpty && model.sent.isEmpty {
+        if model.showsArchive ? archive.isEmpty : model.listsNothing {
             VStack(spacing: 6) {
                 if model.loaded, !awaitsArchive(archive) {
                     Image(systemName: model.showsArchive ? "archivebox" : "tray")
@@ -793,15 +815,15 @@ struct MailQueueView: View {
                         MailQueueHeading("For you · \(model.inbox.count)", button: model.forYouButton)
                     }
                 }
-                if !model.sent.isEmpty {
+                if !model.listedSent.isEmpty {
                     Section {
-                        ForEach(model.sent) { mail in SentMailItem(model: model, mail: mail).selectionDisabled() }
+                        ForEach(model.listedSent) { mail in SentMailItem(model: model, mail: mail).selectionDisabled() }
                     } header: {
-                        MailQueueHeading("From you, last 24 hours · \(model.sent.count)", button: model.fromYouButton)
+                        MailQueueHeading("From you, last 24 hours · \(model.listedSent.count)", button: model.fromYouButton)
                     }
                 }
                 ForEach(QueuedMail.Group.allCases, id: \.self) { group in
-                    let mails = shown.mails(in: group)
+                    let mails = model.mails(in: group)
                     if !mails.isEmpty {
                         Section {
                             ForEach(mails) { mail in
@@ -813,10 +835,10 @@ struct MailQueueView: View {
                         }
                     }
                 }
-                if !shown.elsewhere.isEmpty {
+                if !model.elsewhere.isEmpty {
                     // With its count, the sections add up to the number in the header.
                     Section {
-                        ForEach(shown.elsewhere) { rest in
+                        ForEach(model.elsewhere) { rest in
                             Label(rest.sentence, systemImage: "cloud")
                                 .font(.callout)
                                 .foregroundStyle(.secondary)
@@ -824,7 +846,7 @@ struct MailQueueView: View {
                                 .selectionDisabled()
                         }
                     } header: {
-                        MailQueueHeading("At the relay only · \(shown.elsewhere.reduce(0) { $0 + $1.count })")
+                        MailQueueHeading("At the relay only · \(model.elsewhere.reduce(0) { $0 + $1.count })")
                     }
                 }
             }
@@ -845,6 +867,7 @@ struct MailQueueView: View {
         if let focus = model.focus {
             return "No mail waits for \(focus.name), and none it sent is unread or unanswered."
         }
+        if let cleared = model.cleared { return "Nothing new since \(cleared.at.formatted(date: .omitted, time: .shortened))." }
         return "No mail is on its way."
     }
 
@@ -855,7 +878,7 @@ struct MailQueueView: View {
         } else if let mail = model.opened {
             MailQueueDetailView(model: model, mail: mail, left: model.openedLeft)
         } else {
-            Text((model.showsArchive ? model.shownArchive.isEmpty : model.drawn.mails.isEmpty && model.inbox.isEmpty && model.sent.isEmpty) ? "" : "Select a mail to read it.")
+            Text((model.showsArchive ? model.shownArchive.isEmpty : model.listsNothing) ? "" : "Select a mail to read it.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

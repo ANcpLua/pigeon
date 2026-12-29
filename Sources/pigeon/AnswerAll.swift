@@ -101,12 +101,12 @@ enum AnswerAll {
 extension MailQueueModel {
     /// The senders whom the button above "Not read yet" writes to: once each, and again only for newer mail.
     var waitingSenders: [String] {
-        AnswerAll.senders(drawn.mails(in: .unread).filter { !answeredMails.contains($0.id) }, takers: takers)
+        AnswerAll.senders(mails(in: .unread).filter { !answeredMails.contains($0.id) }, takers: takers)
     }
 
     /// These senders have their answer.
     func noteAnswered(_ senders: Set<String>) {
-        answeredMails.formUnion(drawn.mails(in: .unread).filter { senders.contains($0.senderID) }.map(\.id))
+        answeredMails.formUnion(mails(in: .unread).filter { senders.contains($0.senderID) }.map(\.id))
     }
 
     var forYouButton: MailQueueButton? {
@@ -128,7 +128,7 @@ extension MailQueueModel {
     }
 }
 
-/// `pigeon answer for-you`, `pigeon answer not-read` and `pigeon clear from-you`: the same buttons without the window.
+/// `pigeon answer for-you`, `pigeon answer not-read`, `pigeon clear from-you` and `pigeon clear all`: the same buttons without the window.
 @MainActor
 enum AnswerCommand {
     /// - Returns: What the window would say, and whether everybody was reached.
@@ -143,6 +143,15 @@ enum AnswerCommand {
         if words == ["clear", "from-you"] {
             model.clearSent()
             return ("“From you” is empty.", true)
+        }
+        if words == ["clear", "all"] {
+            guard case .success(let read)? = MailQueueStore(url: store.url).read(includeText: false) else {
+                throw LinkFailure("agent-mail's store cannot be read.")
+            }
+            let now = MailCleared.now(MailQueue(rows: read.rows, peers: read.peers, truncated: read.truncated))
+            MailCleared.save(now, to: AnswerAll.Words.settings)
+            model.putAway(now.at)
+            return ("The view is empty. Every mail still reaches its agent.", true)
         }
         func settle() async throws { while model.isBusy || model.listing { try await Task.sleep(for: .milliseconds(50)) } }
         model.refreshRoster()

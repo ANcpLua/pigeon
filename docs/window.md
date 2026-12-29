@@ -132,7 +132,12 @@ out as peer mail, or as **Me** while you have turned macOS' question off with **
   reply with its name, which the answer tells it, and the command that ends its chat. The mail stays where it is. The button comes back for newer mail,
   and for all of it when the window is opened again.
 
-In your own terminal `pigeon answer for-you`, `pigeon answer not-read` and `pigeon clear from-you` do the same while the
+**Clear all** beside the counts empties the whole view with one click. Nobody gets an answer, no mail is taken back, and each
+still reaches its agent. What comes after the click is listed as before. A line says when it was and how many older mails
+are hidden, and **Show them** lists them again. The number on **Messages** in Vitals still counts them, and so does
+`pigeon queue`. A request somebody sent you goes on waiting for its answer.
+
+In your own terminal `pigeon answer for-you`, `pigeon answer not-read`, `pigeon clear from-you` and `pigeon clear all` do the same while the
 window is closed. In an agent's shell agent-mail refuses the two answers, because a chat writes as itself. Other words need no
 build; `{name}` becomes the agent's name:
 

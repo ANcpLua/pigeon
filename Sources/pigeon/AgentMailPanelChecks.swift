@@ -224,7 +224,7 @@ enum AgentMailPanelChecks {
         standing.press()
         try wait { !standing.prompting }
         var names: [String] = []
-        for (name, appearance) in [("message-agents", NSAppearance.Name.darkAqua), ("message-agents-light", .aqua)] {
+        func draw(_ name: String, _ appearance: NSAppearance.Name) throws {
             panel.appearance = NSAppearance(named: appearance)
             panel.setContentSize(NSSize(width: 860, height: 900))
             settle(0.8)
@@ -244,12 +244,21 @@ enum AgentMailPanelChecks {
             guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try png.write(to: folder.appendingPathComponent("\(name).png"))
             names.append(name)
-            standing.press()
-            model.mode = .signed
-            // The light one is a window from before an update.
-            try Data().write(to: installed, options: .atomic)
-            renewal.look()
         }
+        try draw("message-agents", .darkAqua)
+        standing.press()
+        model.mode = .signed
+        // The light one is a window from before an update.
+        try Data().write(to: installed, options: .atomic)
+        renewal.look()
+        try draw("message-agents-light", .aqua)
+        // One click empties the whole view, and the mail is still there.
+        let listed = mail.summary
+        mail.clearAll()
+        guard mail.listsNothing, mail.hiddenMails > 0, !mail.drawn.isEmpty else { throw LinkFailure("After Clear all the view lists \(mail.summary.text).") }
+        try draw("message-agents-cleared", .darkAqua)
+        mail.showCleared()
+        guard mail.summary == listed, mail.hiddenMails == 0 else { throw LinkFailure("Show them lists \(mail.summary.text) and not \(listed.text).") }
         return names
     }
 

@@ -634,6 +634,18 @@ final class AgentMailModel: ObservableObject {
         sendAnswers(wanted.map { AnswerAll.Answer(peer: $0) }, .notRead) { taken in reached(Set(taken.map { AnswerAll.inboxID($0.peer) })) }
     }
 
+    /// Puts Alexander's own mail away without an answer (**Clear all**). An open request goes on waiting for one.
+    func putAway(_ at: Date) {
+        for index in inbox.indices where inbox[index].cleared == nil && inbox[index].id != replyingTo?.id { inbox[index].cleared = at }
+        keepMailbox()
+    }
+
+    /// Lists what went away at that moment again.
+    func takeBack(_ at: Date) {
+        for index in inbox.indices where inbox[index].cleared == at { inbox[index].cleared = nil }
+        keepMailbox()
+    }
+
     /// Empties "From you". What was sent still arrives.
     func clearSent() {
         guard waking == nil else { return }
@@ -847,6 +859,8 @@ final class AgentMailPanel: NSPanel {
             }
             mail.answerForYou = { [weak model] in model?.answerForYou() }
             mail.clearSent = { [weak model] in model?.clearSent() }
+            mail.putAway = { [weak model] in model?.putAway($0) }
+            mail.takeBack = { [weak model] in model?.takeBack($0) }
             mail.answerNotRead = { [weak model, weak mail] senders in model?.answer(senders) { mail?.noteAnswered($0) } }
         }
         // What this window sent, and the store's word on it.
