@@ -82,9 +82,10 @@ final class AgentMailModel: ObservableObject {
     private var keeping: Task<Void, Never>?
     /// Ticks of a draft from before a restart whose agents the list does not offer yet (`ComposeDraft.settle`).
     private var awaited: Set<String> = []
-    /// The agent that a mail's **Message** button chose. The filters keep it in the list while "All agents" is
-    /// off, so the message reaches a quiet agent without switching the filter off for the next one to all.
-    private var chosen: String?
+    /// The agents that a button chose: one for **Message**, several for **Message all**. The filters keep them in the
+    /// list while "All agents" is off, so the message reaches a quiet agent without switching the filter off for the
+    /// next one to all.
+    private var chosen: Set<String> = []
     /// The line about a mail that the window put into Compose. While it stands alone nobody has begun a text.
     private var prefilled: String?
     /// The text the window put there is a whole message and can go out as it is.
@@ -128,10 +129,13 @@ final class AgentMailModel: ObservableObject {
             text.value = newValue
             // A text that is sent or deleted leaves the file at once, and its ticks stop waiting for their agents.
             if ComposeDraft(text: draft).isEmpty {
-                awaited = []
                 awaitedReply = nil
-                chosen = nil
-                prefilled = nil
+                // **Message all** begins with an empty text: a letter typed and deleted there unticks nobody.
+                if prefilled != "" {
+                    awaited = []
+                    chosen = []
+                    prefilled = nil
+                }
                 // The line about whom a prefilled message reaches is about that text.
                 if let prefilledNote, delivery == prefilledNote { delivery = nil }
                 prefilledNote = nil
@@ -302,33 +306,47 @@ final class AgentMailModel: ObservableObject {
     ///   - note: What it says when there is one.
     func write(to peer: AgentMailPeer?, orFirst name: String? = nil, beginning reference: String, whole: Bool = false, asksReply: Bool? = nil,
                nobody: String = "This mail is from the test queue, so nobody is ticked.", note: String? = nil) {
+        write(toEach: [peer?.name ?? name].compactMap(\.self),
+              shown: (peer ?? peers.first { $0.name == name }).map { "@" + $0.messagingName },
+              beginning: reference, whole: whole, asksReply: asksReply, nobody: nobody, note: note)
+    }
+
+    /// The same for every agent of a column in the menu of Vitals, or of all columns.
+    func write(toEach names: [String], beginning reference: String) {
+        write(toEach: names, shown: names.count == 1 ? "this agent" : "these \(names.count) agents", beginning: reference, whole: false, asksReply: nil,
+              nobody: "Tick the agents it is for.", note: nil)
+    }
+
+    /// - Parameter shown: What the window calls them, nil when it does not know the agent.
+    private func write(toEach names: [String], shown: String?, beginning reference: String, whole: Bool, asksReply: Bool?,
+                       nobody: String, note: String?) {
         resumesTyping = true
         guard !sending, ComposeDraft(text: draft).isEmpty || draft == prefilled else {
-            // A text that is begun stays and goes to the agent whose button was pressed. An answer keeps its request.
-            guard !sending, replyingTo == nil, let peer = peer ?? peers.first(where: { $0.name == name }) else {
+            // A text that is begun stays and goes to whom the button is for. An answer keeps its request.
+            guard !sending, replyingTo == nil, !names.isEmpty, let shown else {
                 delivery = "The message you had begun is still here. Send it or delete its text, then press the button again."
                 return
             }
-            tickOnly(peer.name)
-            delivery = "The text you had begun is still here and goes to @\(peer.messagingName) now."
+            tickOnly(names)
+            delivery = "The text you had begun is still here and goes to \(shown) now."
             return
         }
         cancelReply()
-        delivery = peer == nil && name == nil ? nobody : note
+        delivery = names.isEmpty ? nobody : note
         draft = reference
         prefilled = reference
         prefilledNote = delivery
         prefilledIsWhole = whole
         if let asksReply { requestReply = asksReply }
-        tickOnly(peer?.name ?? name)
+        tickOnly(names)
     }
 
-    private func tickOnly(_ name: String?) {
+    private func tickOnly(_ names: [String]) {
         toAll = false
-        chosen = name
+        chosen = Set(names)
         selection = []
-        // The list may not offer the agent yet: its tick comes with the roster.
-        awaited = Set([name].compactMap(\.self))
+        // The list may not offer an agent yet: its tick comes with the roster.
+        awaited = chosen
         keepSelectionToRecipients()
     }
 
@@ -338,8 +356,8 @@ final class AgentMailModel: ObservableObject {
 
     /// What the message meets, while it goes to one agent.
     var contact: (name: String, state: MailContact)? {
-        guard replyingTo == nil, !toAll, selection.count == 1 || selection.isEmpty && chosen != nil,
-              let name = selection.first ?? chosen, let peer = peers.first(where: { $0.name == name }) else { return nil }
+        guard replyingTo == nil, !toAll, selection.count == 1 || selection.isEmpty && chosen.count == 1,
+              let name = selection.first ?? chosen.first, let peer = peers.first(where: { $0.name == name }) else { return nil }
         let listing = peer.harnessKind == .claude ? listings[name] : nil
         let cold = listing?.cache.flatMap { cache -> (idle: TimeInterval, tokens: Int)? in
             // It was warm for so many seconds more when agent-mail said so.
@@ -394,7 +412,7 @@ final class AgentMailModel: ObservableObject {
     var audience: AgentMailAudience {
         AgentMailRecipients.audience(peers, activity: activity,
                                      filter: AgentMailRecipientFilter(skipSubagents: skipSubagents, skipQuiet: skipQuiet,
-                                                                      skipWeb: skipWeb, chosen: toAll ? nil : chosen),
+                                                                      skipWeb: skipWeb, chosen: toAll ? [] : chosen),
                                      now: .now)
     }
     var recipients: [AgentMailPeer] { audience.members.map(\.peer) }
@@ -687,7 +705,10 @@ final class AgentMailModel: ObservableObject {
             hasBadNews = report.accepted.count < report.entries.count
             // The draft stays while somebody chosen by name has not got it: Send then tries those again.
             let missed = report.entries.count - report.accepted.count
-            if !report.accepted.isEmpty, all || reply != nil || missed == 0 { draft = "" }
+            if !report.accepted.isEmpty, all || reply != nil || missed == 0 {
+                prefilled = nil
+                draft = ""
+            }
         }
     }
 }

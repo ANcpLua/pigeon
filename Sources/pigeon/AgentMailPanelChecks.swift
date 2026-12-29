@@ -531,6 +531,31 @@ enum AgentMailPanelChecks {
         guard model.selection.isEmpty, !model.recipients.contains(where: { $0.name == "idle" }) else {
             throw LinkFailure("The agent of a mail stayed chosen after its text was gone.")
         }
+        // Message all in the menu of Vitals: those agents alone, the quiet one too, and nothing goes out without a text.
+        model.toAll = true
+        model.write(toEach: ["first", "idle"], beginning: "")
+        guard model.selection == ["first", "idle"], !model.toAll, model.skipQuiet, model.draft.isEmpty, !model.canSend, model.contact == nil else {
+            throw LinkFailure("Message all ticks \(model.selection) and can send an empty text: \(model.canSend)")
+        }
+        model.draft = "H"
+        model.draft = ""
+        guard model.selection == ["first", "idle"], model.recipients.contains(where: { $0.name == "idle" }) else {
+            throw LinkFailure("A letter typed and deleted unticked an agent of Message all: \(model.selection)")
+        }
+        model.draft = "Hello"
+        guard model.canSend else { throw LinkFailure("A text to several agents can't be sent.") }
+        model.write(toEach: ["second", "idle"], beginning: "")
+        guard model.selection == ["second", "idle"], model.draft == "Hello", model.delivery?.contains("these 2 agents") == true else {
+            throw LinkFailure("Message all took a text that was begun, or ticks \(model.selection).")
+        }
+        // One agent's button afterwards leaves nobody of them ticked.
+        model.draft = ""
+        model.write(to: first, beginning: "About a mail:\n\n")
+        guard model.selection == ["first"], !model.recipients.contains(where: { $0.name == "idle" }) else {
+            throw LinkFailure("After Message all, Message ticks \(model.selection).")
+        }
+        model.selection = []
+        model.draft = ""
     }
 
     private static func checkRecipientFilters(_ model: AgentMailModel) throws {

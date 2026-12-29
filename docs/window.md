@@ -31,6 +31,10 @@ the time of its last call to the relay says nothing about whether it still works
 reason, before you send, and so does an agent that was active within the hour and that agent-mail
 can't reach; agents that ended are not listed.
 
+**Message all** above a column in the menu of Vitals, and the red **Message everyone** there, open the window with an
+empty text and exactly those agents ticked (since 2026-12-29). No filter leaves one of them out, web chats and quiet ones
+included. Vitals never names a subagent there. A text you had begun stays and goes to them.
+
 After **Send** the lines under the message name every recipient once, by the name the list shows:
 who reads it now, who was woken, whose mail waits for their next message or at the relay (where a
 message sent as **Me** arrives as peer mail only, which the same sentence says), who refused it and

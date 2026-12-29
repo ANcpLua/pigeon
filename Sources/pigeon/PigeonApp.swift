@@ -79,6 +79,7 @@ final class PigeonApp: NSObject, NSApplicationDelegate {
         window.open()
         NSApp.activate()
         guard let text = request.text else { return }
+        if let names = request.toEach { return model.write(toEach: names, beginning: text) }
         // The agent may have signed on after the last reading of the list. Its tick comes with the next one.
         model.write(to: request.to.flatMap { name in model.peers.first { $0.name == name } }, orFirst: request.to, beginning: text,
                     whole: request.isWhole, asksReply: request.asksReply, nobody: request.nobody ?? "Tick the agent it is for.",

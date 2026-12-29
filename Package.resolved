@@ -1,12 +1,12 @@
 {
-  "originHash" : "91c8962588d1a66075a9d27c92c2c3f74e44e354d812f79b9a49fa786d93871d",
+  "originHash" : "7382b7a9dc2162edf05c152fa1914e6e5691ef2983cfe3d40874a6948bcb7af1",
   "pins" : [
     {
       "identity" : "vitals",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ANcpLua/vitals.git",
       "state" : {
-        "revision" : "c31ae53c8379d322cee61c0a3102dc418221c527"
+        "revision" : "39c6b7618d0f2a5312c0f06e3a94598d8bb74648"
       }
     }
   ],
