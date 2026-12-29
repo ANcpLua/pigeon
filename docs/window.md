@@ -127,7 +127,7 @@ out as peer mail, because they allow nothing.
   their **Wake** is gone.
 - **Not read yet**: **Answer 5 agents** writes once to each sender of the mail in that list that can still be reached. The
   answer says that you have read it and its recipient has not, and asks an agent that can be closed or has no task to
-  reply with its name, which the answer tells it. The mail stays where it is. The button comes back for newer mail,
+  reply with its name, which the answer tells it, and the command that ends its chat. The mail stays where it is. The button comes back for newer mail,
   and for all of it when the window is opened again.
 
 In your own terminal `pigeon answer for-you`, `pigeon answer not-read` and `pigeon clear from-you` do the same while the

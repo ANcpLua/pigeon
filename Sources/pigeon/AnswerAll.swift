@@ -25,7 +25,7 @@ enum AnswerAll {
             case .forYou: read
             // The mail stays unread where it lies, so its sender is told that it was not the recipient who read it.
             case .notRead: "Alexander here, about mail of yours that its recipient has not read yet. It stays there. \(read) "
-                + "If you can be closed or have no task, reply only with your name and the command. "
+                + "If you can be closed or have no task, reply only with your name and the command that ends your chat. "
                 + "Always include your name. In the Vitals dashboard it is {name}."
             }
         }
