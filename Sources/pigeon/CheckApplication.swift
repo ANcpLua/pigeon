@@ -29,6 +29,8 @@ enum CheckApplication {
         }
         let showWithKeyboard: @convention(block) (NSWindow, AnyObject?) -> Void = { window, sender in
             hide(window)
+            // A check is no app in front, and only a panel of this kind gets the keyboard then.
+            if let panel = window as? NSPanel { panel.styleMask.insert(.nonactivatingPanel) }
             unsafeBitCast(openWithKeyboard, to: WithSender.self)(window, keyAndFront, sender)
         }
         replace(regardless, showRegardless)
