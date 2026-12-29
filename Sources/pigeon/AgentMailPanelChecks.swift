@@ -199,6 +199,8 @@ enum AgentMailPanelChecks {
         ]), SentMail(at: ago(12), text: "Please draw the map first.", recipients: [
             .init(name: "localWorker-42", inboxID: "claude:b", messageID: "d", state: .read),
         ])]
+        settle(0.1)
+        mail.canWake = [mail.sent[0].id]
         mail.selection = question.selectionID
         var names: [String] = []
         for (name, appearance) in [("message-agents", NSAppearance.Name.darkAqua), ("message-agents-light", .aqua)] {

@@ -62,6 +62,10 @@ final class MailQueueModel: ObservableObject {
     @Published var inbox: [AgentMailModel.InboxRow] = []
     /// What Alexander sent from this window, with who has read it. The window fills it.
     @Published var sent: [SentMail] = []
+    /// Which of these have a reader that only **Wake** starts, and which one is at it.
+    @Published var canWake: Set<SentMail.ID> = []
+    @Published var waking: SentMail.ID?
+    var wake: @MainActor (SentMail) -> Void = { _ in }
     /// Each whole reading of the store, for whoever follows a mail in it.
     let queueRead = PassthroughSubject<(queue: MailQueue, began: Date), Never>()
     /// Turns Compose to an answer to a mail in that mailbox.
@@ -771,7 +775,7 @@ struct MailQueueView: View {
                 }
                 if !model.sent.isEmpty {
                     Section {
-                        ForEach(model.sent) { mail in SentMailRow(mail: mail, now: model.now).selectionDisabled() }
+                        ForEach(model.sent) { mail in SentMailItem(model: model, mail: mail).selectionDisabled() }
                     } header: {
                         MailQueueHeading("From you, last 24 hours · \(model.sent.count)")
                     }

@@ -46,6 +46,7 @@ enum HostedAgentsChecks {
 
         try await checkSwitch(configuration: HostedAgentsConfiguration.load(endpoint: endpoint, registry: registry), directory: directory)
         try SentMailChecks.run(in: directory)
+        try await ChatWaker.check(in: directory)
         try checkRules(in: directory.appendingPathComponent("rules-home"))
 
         let store = ChecklistStore(directory: directory.appendingPathComponent("checklists"))

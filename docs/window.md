@@ -80,6 +80,9 @@ heading that stays at the top as a bar while its rows scroll:
 - **From you, last 24 hours**: what you sent from this window, with who has read it: `read by 2 of 3 · waits quietly:
   @name`. A ✓ stands there once all have. A mail counts as read once agent-mail's store no longer holds it for that
   chat. After a day that can no longer be told, and the row goes.
+  **Wake** stands below a message while a session of Claude.app sleeps over it. It starts a short Claude session that
+  may do nothing but write to the sleeping ones, and each of them begins a turn with your message. That reads its
+  whole conversation again, so it happens on your click alone.
 
 - **Not read yet**: mail in a local agent's inbox (`waits`, or `waits quietly` when it does not
   wake the chat), mail a hook has shown while the chat's log has not confirmed that it arrived

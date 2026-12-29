@@ -137,6 +137,26 @@ struct SentMailRow: View {
     }
 }
 
+/// The row, with **Wake** below it while somebody sleeps over the message.
+struct SentMailItem: View {
+    @ObservedObject var model: MailQueueModel
+    let mail: SentMail
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SentMailRow(mail: mail, now: model.now)
+            if model.waking == mail.id {
+                Text("Waking…").font(.caption).padding(.leading, 26)
+            } else if model.waking == nil, model.canWake.contains(mail.id) {
+                MailQueueButton("Wake", help: "Starts the sleeping chats that have not read this. Each reads its conversation again.") {
+                    model.wake(mail)
+                }
+                .padding(.leading, 26)
+            }
+        }
+    }
+}
+
 /// Checked with invented mail.
 enum SentMailChecks {
     static func run(in folder: URL) throws {

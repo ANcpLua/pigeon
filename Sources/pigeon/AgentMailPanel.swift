@@ -139,6 +139,8 @@ final class AgentMailModel: ObservableObject {
     /// What went out in the last day, newest first, and who has read it.
     @Published private(set) var sent: [SentMail]
     private let sentStore: SentMailStore?
+    /// The message whose sleeping readers are being woken.
+    @Published private(set) var waking: SentMail.ID?
 
     init(client: AgentMailClient = AgentMailClient(), database: MailDatabase = .local,
          questions: AgentQuestionsModel? = nil, rosterPause: Duration = ScanPace.window,
@@ -374,6 +376,28 @@ final class AgentMailModel: ObservableObject {
         var now = sent
         for index in now.indices { now[index].follow(queue, began: began) }
         if now != sent { keep(now) }
+    }
+
+    /// Who has not read this message and sleeps so that no mail wakes them.
+    func sleepers(_ mail: SentMail) -> [AgentMailPeer] {
+        mail.recipients.filter { $0.state != .read && $0.state != .removed }.compactMap { one in
+            peers.first { "\($0.harness):\($0.session)" == one.inboxID }
+        }.filter(ChatWaker.canWake)
+    }
+
+    /// Alexander pressed **Wake** beside the message.
+    func wake(_ mail: SentMail) {
+        guard waking == nil else { return }
+        let asked = sleepers(mail)
+        guard !asked.isEmpty else { return }
+        waking = mail.id
+        Task {
+            let woken = await ChatWaker.wake(asked)
+            waking = nil
+            let missed = asked.filter { one in !woken.contains { $0.name == one.name } }.map { "@" + $0.messagingName }
+            delivery = missed.isEmpty ? "Woken: " + woken.map { "@" + $0.messagingName }.joined(separator: ", ") + "."
+                : "Could not wake \(missed.joined(separator: ", ")). The message waits there. Write in that chat to start it."
+        }
     }
 
     private func keep(_ mails: [SentMail]) {
@@ -625,7 +649,15 @@ final class AgentMailPanel: NSPanel {
         // On a test queue Alexander's mailbox stays out, so that a proof and its pictures show invented mail alone.
         if !mail.isTestQueue { inboxWatch = model.$inbox.sink { [weak mail] rows in mail?.inbox = rows } }
         // What this window sent, and the store's word on it.
-        sentWatch = model.$sent.sink { [weak mail] sent in mail?.sent = sent }
+        sentWatch = model.$sent.combineLatest(model.$peers, model.$waking).sink { [weak mail, weak model] sent, _, waking in
+            // The model has the new values once this is over.
+            Task { @MainActor in
+                mail?.sent = sent
+                mail?.waking = waking
+                mail?.canWake = Set(sent.filter { model?.sleepers($0).isEmpty == false }.map(\.id))
+            }
+        }
+        mail.wake = { [weak model] in model?.wake($0) }
         queueWatch = mail.queueRead.sink { [weak model] reading in model?.follow(reading.queue, began: reading.began) }
         let isTestQueue = mail.isTestQueue
         mail.reply = { [weak model] row in
