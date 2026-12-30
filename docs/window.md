@@ -16,6 +16,7 @@ folder, how long it has been idle, and a word with a shape of its own:
 | 🌙 **Asleep**, *Reads it with its next message* | nothing wakes it, such as a session of Claude.app. It is not dead |
 | ☁ **Cloud** | a web or cloud chat, which reads its mail at its next turn there. It stands here only while you write to it about a mail |
 | ⊘ **Ended** | it takes no mail. It stands under **Left out** |
+| 💬 **New** | an agy window that was just opened. agy gives a chat its address with the first message, so write that in its own window; mail reaches it after that (since 2026-12-30) |
 
 Select one or several, or choose
 **All agents**, which mails every agent under **Can be reached** directly, idle ones included.
@@ -27,9 +28,10 @@ Claude.app. Two filters, both on at first, decide who else is left out:
 **Ignore agents on this Mac without a response for 60 min or more** leaves out agents whose last
 activity (a Claude Code session's last API request, an agy chat's last transcript step) is an hour
 old or older, and agents without visible activity unless agent-mail reports them live.
-Whoever one of them leaves out stands under **Left out** with the
-reason, before you send, and so does an agent that was active within the hour and that agent-mail
-can't reach; agents that ended are not listed.
+The line above the list names everybody whom **All agents** leaves out. A quiet agent stays in its group, which counts
+it ("agy · 4 · 1 quiet"), and a tick of its own reaches it (since 2026-12-30; before, it moved to **Left out**, and
+its group had one fewer). A subagent stands under **Left out** with the reason, and so does an agent
+that was active within the hour and that agent-mail can't reach; agents that ended are not listed.
 
 Web and cloud chats are not in the list, **All agents** does not write to them, and nothing in the window speaks of it
 (since 2026-12-29). Their mail stands below like any other: **Reply** and **Message @agent** there reach them.
@@ -42,7 +44,7 @@ After **Send** the lines under the message name every recipient once, by the nam
 who reads it now, who was woken, whose mail waits for their next message or at the relay (where a
 message sent as **Me** arrives as peer mail only, which the same sentence says), who refused it and
 why, and whom the message did not go to. An agent that refuses the mail is named under "Not sent"
-and the others still get it. An agent you ticked that has gone quiet or out of reach since gets
+and the others still get it. An agent you ticked that has gone out of reach since gets
 nothing, loses its tick and is named under "Left out".
 
 A text you begin is kept. Half a second after a change, while there is text, the

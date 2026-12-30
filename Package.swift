@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [
         // The checklists, the reader of agent-mail's store and the key registry belong to Vitals. The commit is pinned,
         // so nothing that happens there changes or stops a build here.
-        .package(url: "https://github.com/ANcpLua/vitals.git", revision: "37900bced4245962c2f89bd75071e5edb85bd43a")
+        .package(url: "https://github.com/ANcpLua/vitals.git", revision: "06b446257ca5431773705c0df9f277e893372f38")
     ],
     targets: [
         .executableTarget(name: "pigeon", dependencies: [

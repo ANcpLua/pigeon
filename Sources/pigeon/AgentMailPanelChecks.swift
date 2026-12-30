@@ -144,6 +144,7 @@ enum AgentMailPanelChecks {
             chat("neon-example-0e", "localWorker-45", harness="agy", live=True),
             chat("claude-example-0f", "localOrchestrator-46"),
             chat("neon-example-1a", "localOrchestrator-47", harness="agy"),
+            chat("helium-example-1b", "localOrchestrator-48", harness="agy"),
             chat("cloud-example-coordinator", "cloud-07", harness="cloud", reachable=False, cwd="", via="claude.ai", lastCallAt=ago(90)),
             chat("cloud-example-notes", "cloud-08", harness="cloud", reachable=False, cwd="", via="gemini-web", lastCallAt=ago(2900)),
             dict(name="human", label="human", harness="human", session="local", cwd="/example", live=True),
@@ -166,10 +167,12 @@ enum AgentMailPanelChecks {
         let model = AgentQuestionChecks.model(client: AgentMailClient(executable: executable), directory: directory, standing: standing)
         let now = Date()
         func ago(_ minutes: Double) -> Date { now.addingTimeInterval(-minutes * 60) }
+        let new = [AgyNewWindow(pid: 7, cwd: "/example/project", openedAt: ago(13))]
+        model.findNewWindows = { new }
         let activity = AgentMailActivity(subagentSessions: ["neon-example-0e"], lastActive: [
             "claude-example-0a": ago(1), "claude-example-0b": ago(12), "claude-example-0c": ago(25),
             "claude-example-0d": ago(5), "neon-example-0e": ago(2), "claude-example-0f": ago(200), "neon-example-1a": ago(20),
-            "cloud-example-coordinator": ago(90), "cloud-example-notes": ago(2900),
+            "helium-example-1b": ago(72), "cloud-example-coordinator": ago(90), "cloud-example-notes": ago(2900),
         ])
         model.refreshRoster()
         try wait { !model.listing && !model.peers.isEmpty }
@@ -399,7 +402,7 @@ enum AgentMailPanelChecks {
             throw LinkFailure("Typing did not put the draft with its recipients into its file: \(String(describing: store.load()))")
         }
 
-        // The process ends here in a real restart. The new one knows no agent yet, then the agents, then what they did.
+        // The process ends here in a real restart. The new one knows no agent yet, then the agents, the quiet one too.
         let after = start()
         guard after.draft == "Test body", after.mode == .mail, after.requestReply, !after.skipSubagents, !after.toAll,
               after.selection.isEmpty, !after.canSend, after.composed == begun else {
@@ -407,12 +410,8 @@ enum AgentMailPanelChecks {
         }
         after.refreshRoster()
         try wait { !after.listing }
-        guard after.selection == ["first"], after.composed == begun else {
-            throw LinkFailure("The tick of an agent that the list did not offer yet was dropped: \(after.selection) \(after.composed)")
-        }
-        after.setActivity(recent)
-        guard after.selection == ["first", "idle"], after.canSend else {
-            throw LinkFailure("A tick did not come back when its agent was offered: \(after.selection)")
+        guard after.selection == ["first", "idle"], after.canSend, after.composed == begun else {
+            throw LinkFailure("A tick did not come back when its agent was offered: \(after.selection) \(after.composed)")
         }
         let sent = try sends().count
         after.send()

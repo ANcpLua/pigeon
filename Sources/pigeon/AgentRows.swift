@@ -59,10 +59,50 @@ enum AgentLane: String, CaseIterable, Identifiable {
     }
 }
 
+extension AgentMailAudience.LeftOut {
+    /// It can be reached. Only the filter for agents without a response leaves it out.
+    var isQuiet: Bool { if case .quiet = why { true } else { false } }
+}
+
+/// What stands in one group of the list. On 2026-12-30 Alexander opened a Neon that did not come, and saw one fewer under
+/// "agy" when a Helium had been quiet for an hour. So both stand in their group, and its number counts them.
+struct LaneRows: Identifiable {
+    struct Agent: Identifiable {
+        let peer: AgentMailPeer
+        /// "All agents" does not write to it, and it has no tick.
+        let quiet: Bool
+        var id: String { peer.name }
+    }
+
+    let lane: AgentLane
+    let agents: [Agent]
+    let new: [AgyNewWindow]
+    var id: AgentLane { lane }
+
+    var title: String {
+        let quiet = agents.count(where: \.quiet)
+        return ["\(lane.title) · \(agents.count + new.count)", quiet == 0 ? nil : "\(quiet) quiet",
+                new.isEmpty ? nil : "\(new.count) new"].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// Who works stands first, then who was active last. A tick on a quiet one moves no row.
+    static func all(_ audience: AgentMailAudience, activity: AgentMailActivity, newWindows: [AgyNewWindow]) -> [LaneRows] {
+        let agents = audience.members.map { Agent(peer: $0.peer, quiet: false) }
+            + audience.leftOut.filter(\.isQuiet).map { Agent(peer: $0.peer, quiet: true) }
+        func place(_ one: Agent) -> (Int, TimeInterval, String) {
+            (one.peer.live ? 0 : 1, -(activity.lastActive(one.peer) ?? .distantPast).timeIntervalSinceReferenceDate, one.peer.messagingName)
+        }
+        let lanes = Dictionary(grouping: agents.sorted { place($0) < place($1) }) { AgentLane($0.peer) }
+        return AgentLane.allCases.map { LaneRows(lane: $0, agents: lanes[$0] ?? [], new: $0 == .agy ? newWindows : []) }
+            .filter { !$0.agents.isEmpty || !$0.new.isEmpty }
+    }
+}
+
 /// The agents to write to. The page around it is drawn anew when something else on it changes, this list only when
 /// something in it did.
 struct RecipientList: View, Equatable {
     let audience: AgentMailAudience
+    let newWindows: [AgyNewWindow]
     let listings: [String: AgentMailListing]
     let activity: AgentMailActivity
     let toAll: Bool
@@ -72,42 +112,73 @@ struct RecipientList: View, Equatable {
 
     nonisolated static func == (one: Self, other: Self) -> Bool {
         one.toAll == other.toAll && one.selection == other.selection && one.audience == other.audience && one.listings == other.listings
-            && one.activity == other.activity
+            && one.activity == other.activity && one.newWindows == other.newWindows
     }
 
     var body: some View {
         List {
-            let lanes = Dictionary(grouping: audience.members) { AgentLane($0.peer) }
-            ForEach(AgentLane.allCases.filter { lanes[$0] != nil }) { lane in
+            ForEach(LaneRows.all(audience, activity: activity, newWindows: newWindows)) { rows in
                 Section {
-                    ForEach(lanes[lane] ?? []) { member in
-                        let name = member.peer.name
-                        RecipientRow(member: member, listing: listings[name], lastActive: activity.lastActive(member.peer),
-                                     asks: model.questions.pendingAddresses.contains(name),
-                                     ticked: Binding(
-                                         get: { toAll || selection.contains(name) },
-                                         set: { selected in
-                                             if selected { model.selection.insert(name) } else { model.selection.remove(name) }
-                                         }
-                                     ), locked: toAll) { model.openQuestions(for: name) }
-                    }
+                    ForEach(rows.new) { NewWindowRow(window: $0) }
+                    ForEach(rows.agents) { row($0.peer, quiet: $0.quiet) }
                 } header: {
-                    Label("\(lane.title) · \(lanes[lane]?.count ?? 0)", systemImage: lane.symbol)
+                    Label(rows.title, systemImage: rows.lane.symbol)
                 }
             }
-            // Whom "All agents" does not write to, said before the message goes out.
-            if !audience.leftOut.isEmpty {
-                Section("Left out · \(audience.leftOut.count)") {
-                    ForEach(audience.leftOut) { LeftOutRow(entry: $0) }
+            // Who gets nothing at all, said before the message goes out.
+            let unreached = audience.leftOut.filter { !$0.isQuiet }
+            if !unreached.isEmpty {
+                Section("Left out · \(unreached.count)") {
+                    ForEach(unreached) { LeftOutRow(entry: $0) }
                 }
             }
         }
+    }
+
+    private func row(_ peer: AgentMailPeer, quiet: Bool) -> some View {
+        RecipientRow(peer: peer, quiet: quiet, listing: listings[peer.name], lastActive: activity.lastActive(peer),
+                     asks: model.questions.pendingAddresses.contains(peer.name),
+                     ticked: Binding(get: { toAll ? !quiet : selection.contains(peer.name) }, set: { selected in
+                         if selected { model.selection.insert(peer.name) } else { model.selection.remove(peer.name) }
+                     }),
+                     locked: toAll) { model.openQuestions(for: peer.name) }
+    }
+}
+
+/// An agy window that was just opened. It has no box: nothing reaches its chat before that has begun.
+struct NewWindowRow: View {
+    let window: AgyNewWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text("New chat").font(.headline)
+                Spacer(minLength: 6)
+                Label("New", systemImage: "plus.bubble").font(.caption.bold()).foregroundStyle(Color(nsColor: .systemPurple)).fixedSize()
+            }
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Text("Write its first message in its own window. Mail reaches it after that").font(.caption)
+        }
+        // Under the names, which stand beside their boxes.
+        .padding(.leading, 24)
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
+        .help((window.cwd as NSString).abbreviatingWithTildeInPath)
+    }
+
+    private var below: String {
+        [window.cwd.isEmpty ? nil : (window.cwd as NSString).lastPathComponent,
+         window.openedAt.map { "opened " + RelativeAge.text(since: $0) }].compactMap(\.self).joined(separator: " · ")
     }
 }
 
 /// An agent with a box to tick: where it stands, its name, what its chat is about, and what a message meets.
 struct RecipientRow: View {
-    let member: AgentMailAudience.Member
+    let peer: AgentMailPeer
+    /// "All agents" does not write to it.
+    let quiet: Bool
     let listing: AgentMailListing?
     let lastActive: Date?
     let asks: Bool
@@ -116,7 +187,6 @@ struct RecipientRow: View {
     let viewQuestion: () -> Void
 
     var body: some View {
-        let peer = member.peer
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Toggle("", isOn: $ticked)
                 .toggleStyle(.checkbox)
@@ -127,16 +197,16 @@ struct RecipientRow: View {
                 HStack(spacing: 6) {
                     Text(title ?? "@" + peer.messagingName).font(.headline).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 6)
-                    Label(member.reach.word, systemImage: member.reach.symbol)
+                    Label(reach.word, systemImage: reach.symbol)
                         .font(.caption.bold())
-                        .foregroundStyle(member.reach.colour)
+                        .foregroundStyle(reach.colour)
                         .fixedSize()
                 }
                 // The idle time goes on while nothing else changes.
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
                     Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
-                if let phrase = member.reach.phrase { Text(phrase).font(.caption) }
+                if let phrase { Text(phrase).font(.caption) }
                 if asks { Button("View question", action: viewQuestion).buttonStyle(.link).font(.caption) }
             }
             .accessibilityHidden(!asks)
@@ -147,16 +217,21 @@ struct RecipientRow: View {
         .help(peer.cwd.isEmpty ? "@" + peer.messagingName : (peer.cwd as NSString).abbreviatingWithTildeInPath)
     }
 
+    private var reach: AgentMailReach { AgentMailReach(peer) }
+
+    private var phrase: String? {
+        let words = [reach.phrase, quiet ? "All agents leaves it out" : nil].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
     /// The chat's title, where it has one that says more than its address.
     private var title: String? {
-        let peer = member.peer
         let words = listing?.title ?? (peer.hasRedundantCloudLabel ? nil : peer.label)
         return words.flatMap { $0.isEmpty || $0 == peer.messagingName ? nil : $0 }
     }
 
     private var below: String {
-        let peer = member.peer
-        return [title == nil ? nil : "@" + peer.messagingName, listing?.model,
+        [title == nil ? nil : "@" + peer.messagingName, listing?.model,
                 peer.cwd.isEmpty ? nil : (peer.cwd as NSString).lastPathComponent,
                 peer.live || peer.harnessKind == .cloud ? nil : lastActive.map { "idle " + AgentMailAudience.span(Date.now.timeIntervalSince($0)) },
                 peer.lastCallAt.map { "last call " + RelativeAge.text(since: $0) }]
@@ -164,7 +239,7 @@ struct RecipientRow: View {
     }
 
     private var spoken: String {
-        [title ?? "@" + member.peer.messagingName, member.reach.word, below, member.reach.phrase, asks ? "asks a question" : nil]
+        [title ?? "@" + peer.messagingName, reach.word, below, phrase, asks ? "asks a question" : nil]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

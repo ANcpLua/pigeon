@@ -90,6 +90,10 @@ final class AgentMailModel: ObservableObject {
     /// list while "All agents" is off, so the message reaches a quiet agent without switching the filter off for the
     /// next one to all.
     private var chosen: Set<String> = []
+    /// The agy windows whose chat has not begun. agent-mail knows a chat from its first message on.
+    @Published private(set) var newWindows: [AgyNewWindow] = []
+    /// Replaced by checks and previews, which must not show the windows of the Mac they run on.
+    var findNewWindows: @Sendable () -> [AgyNewWindow] = { GeminiSessionStore.windowsWithoutChat() }
     /// The line about a mail that the window put into Compose. While it stands alone nobody has begun a text.
     private var prefilled: String?
     /// The text the window put there is a whole message and can go out as it is.
@@ -263,7 +267,6 @@ final class AgentMailModel: ObservableObject {
     func setActivity(_ activity: AgentMailActivity) {
         guard activity != self.activity else { return }
         self.activity = activity
-        // An agent that has gone quiet meanwhile stands under "Left out" and keeps no tick.
         keepSelectionToRecipients()
     }
 
@@ -415,11 +418,11 @@ final class AgentMailModel: ObservableObject {
     /// direct mail each.
     /// Web and cloud chats are not there, and nothing says so: Alexander does not want to see them ignored (2026-12-29).
     /// One that a text goes to is there all the same: from **Message** at a mail, a line of a checklist, or a begun text that came back.
+    /// So is a quiet one with a tick: the two filters are about "All agents" (Alexander, 2026-12-04).
     var audience: AgentMailAudience {
-        let hosted = Set(peers.filter { $0.harnessKind == .cloud }.map(\.name)).intersection(selection.union(awaited))
-        return AgentMailRecipients.audience(peers, activity: activity,
+        AgentMailRecipients.audience(peers, activity: activity,
                                      filter: AgentMailRecipientFilter(skipSubagents: skipSubagents, skipQuiet: skipQuiet,
-                                                                      skipWeb: true, chosen: toAll ? [] : chosen.union(hosted)),
+                                                                      skipWeb: true, chosen: toAll ? [] : chosen.union(selection).union(awaited)),
                                      now: .now)
     }
     var recipients: [AgentMailPeer] { audience.members.map(\.peer) }
@@ -517,6 +520,15 @@ final class AgentMailModel: ObservableObject {
                               lastActive: Self.lastActive(peers, listings: listings, listedAt: listedAt, home: home))
         }.value
         setActivity(found)
+        await readNewWindows()
+    }
+
+    /// Nothing tells of an agy window that was just opened. So this looks with each reading of the list, and when
+    /// Alexander comes back to the window.
+    func readNewWindows() async {
+        let find = findNewWindows
+        let found = await Task.detached(priority: .utility) { find() }.value
+        if found != newWindows { newWindows = found }
     }
 
     private func show(_ updated: [AgentMailPeer]) {
@@ -704,7 +716,7 @@ final class AgentMailModel: ObservableObject {
         let requested = requestReply
         let audience = self.audience
         let reachable = audience.members.map(\.peer.name)
-        // A tick can be older than the list: an agent that went quiet or out of reach since gets nothing, and the
+        // A tick can be older than the list: an agent that went out of reach since gets nothing, and the
         // receipt names it. Until 2026-12-26 it got the mail while the window showed it under "Left out".
         // So can a tick from before a restart whose agent the list has not offered since.
         let chosen = selection.union(awaited).sorted()
@@ -945,6 +957,7 @@ final class AgentMailPanel: NSPanel {
     override func becomeKey() {
         super.becomeKey()
         noteKeyboardPlace()
+        Task { await model.readNewWindows() }
     }
 
     override func resignKey() {
@@ -1202,23 +1215,24 @@ private struct AgentMailBrowser: View {
                         } else {
                             if let error = model.listError { Text(error).foregroundStyle(.red) }
                             let audience = model.audience
-                            // Above the list, where it shows without scrolling; the reasons stand in the list's last section.
+                            // Above the list, where it shows without scrolling; the reasons stand in the list.
                             if !audience.leftOut.isEmpty {
-                                Label("Left out · \(audience.leftOut.count): "
+                                Label("All agents leaves out \(audience.leftOut.count): "
                                       + audience.leftOut.map { "@" + $0.peer.messagingName }.joined(separator: ", "),
                                       systemImage: "nosign")
                                     .font(.callout).lineLimit(1)
-                                    .accessibilityLabel("Left out: " + audience.leftOut.map {
+                                    .accessibilityLabel("All agents leaves out: " + audience.leftOut.map {
                                         "@\($0.peer.messagingName), \($0.reason(now: .now))"
                                     }.joined(separator: "; "))
                             }
-                            if audience.members.isEmpty, audience.leftOut.isEmpty {
+                            if audience.members.isEmpty, audience.leftOut.isEmpty, model.newWindows.isEmpty {
                                 Text(model.listing ? "Loading agents…" : "No agents match.").foregroundStyle(.secondary)
                                 Spacer()
                             } else {
-                                Text("Can be reached · \(audience.members.count)").font(.callout).foregroundStyle(.secondary)
-                                RecipientList(audience: audience, listings: model.listings, activity: model.activity, toAll: model.toAll,
-                                              selection: model.selection, model: model)
+                                Text("Can be reached · \(audience.members.count + audience.leftOut.count(where: \.isQuiet))")
+                                    .font(.callout).foregroundStyle(.secondary)
+                                RecipientList(audience: audience, newWindows: model.newWindows, listings: model.listings,
+                                              activity: model.activity, toAll: model.toAll, selection: model.selection, model: model)
                                     .equatable()
                             }
                         }

@@ -58,12 +58,44 @@ enum ModelChecks {
                                                                       projects: root.appendingPathComponent("projects")),
                                        drafts: drafts, sentStore: sent, mailbox: mailbox, readsMailbox: readsMailbox)
             model.home = home
+            model.findNewWindows = { [] }
             return model
         }
         let hidden = open(readsMailbox: false)
         hidden.readInbox()
         try check(!hidden.reading && !FileManager.default.fileExists(atPath: root.appendingPathComponent("read").path),
                   "a test window took Alexander's mail")
+
+        // A chat that went quiet and an agy window without a chat stand in their groups. All agents passes the quiet one
+        // by, and a tick of its own reaches it for as long as it is ticked.
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3_700)], ofItemAtPath: file.path)
+        hidden.findNewWindows = { [AgyNewWindow(pid: 7, cwd: "/example/project", openedAt: .now)] }
+        hidden.refreshRoster()
+        try await wait("the new window") { !hidden.listing && !hidden.newWindows.isEmpty }
+        func titles() -> [String] { LaneRows.all(hidden.audience, activity: hidden.activity, newWindows: hidden.newWindows).map(\.title) }
+        // Two quiet ones: a tick on the second leaves both where they stand.
+        let quiet = ["x", "y"].map { AgentMailPeer(name: $0, label: $0, harness: "agy", session: $0, live: false, cwd: "", reachable: true) }
+        let since = AgentMailActivity(lastActive: ["x": Date(timeIntervalSinceNow: -4_000), "y": Date(timeIntervalSinceNow: -5_000)])
+        for chosen in [Set<String>(), ["y"]] {
+            let found = AgentMailRecipients.audience(quiet, activity: since, filter: AgentMailRecipientFilter(chosen: chosen), now: .now)
+            let rows = LaneRows.all(found, activity: since, newWindows: [])
+            try check(rows.map { $0.agents.map(\.peer.name) } == [["x", "y"]] && rows[0].agents.map(\.quiet) == [true, chosen.isEmpty],
+                      "a tick on a quiet chat moves its row: \(rows)")
+        }
+        try check(titles() == ["Claude Code · 1 · 1 quiet", "agy · 1 · 1 new"] && hidden.recipients.isEmpty, "the groups are \(titles())")
+        hidden.selection = ["claude-asleep"]
+        hidden.setActivity(AgentMailActivity())
+        try check(hidden.selection == ["claude-asleep"] && hidden.recipients.map(\.name) == ["claude-asleep"] && titles().first == "Claude Code · 1",
+                  "a quiet chat lost its tick: \(hidden.selection) \(titles())")
+        hidden.toAll = true
+        try check(hidden.recipients.isEmpty, "All agents writes to a quiet chat because it was ticked")
+        hidden.toAll = false
+        hidden.selection = []
+        try check(hidden.recipients.isEmpty, "a quiet chat stays chosen without its tick")
+        hidden.findNewWindows = { [] }
+        await hidden.readNewWindows()
+        try check(hidden.newWindows.isEmpty, "a window whose chat has begun still stands as new")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -1_200)], ofItemAtPath: file.path)
 
         let first = open()
         first.refreshRoster()

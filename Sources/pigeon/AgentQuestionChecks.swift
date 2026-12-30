@@ -15,9 +15,11 @@ enum AgentQuestionChecks {
                       sign: @escaping AgentMailModel.Sign = { _, _ in throw HumanKeyError.cancelled }) -> AgentMailModel {
         let questions = AgentQuestionsModel(client: client, storage: directory.appendingPathComponent("polls.json"),
                                            projects: directory.appendingPathComponent("projects"))
-        return AgentMailModel(client: client, database: database ?? MailDatabase(url: directory.appendingPathComponent("mail.sqlite")),
-                              questions: questions, rosterPause: ScanPace.burst, drafts: drafts,
-                              standing: standing ?? StandingSend(StandingKey(url: directory.appendingPathComponent("standing.json"))), sign: sign)
+        let model = AgentMailModel(client: client, database: database ?? MailDatabase(url: directory.appendingPathComponent("mail.sqlite")),
+                                   questions: questions, rosterPause: ScanPace.burst, drafts: drafts,
+                                   standing: standing ?? StandingSend(StandingKey(url: directory.appendingPathComponent("standing.json"))), sign: sign)
+        model.findNewWindows = { [] }
+        return model
     }
 
     private static func row(_ value: Object) throws -> Data {
