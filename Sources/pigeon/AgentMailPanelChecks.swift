@@ -266,6 +266,13 @@ enum AgentMailPanelChecks {
         mail.clearAll()
         guard mail.listsNothing, mail.hiddenMails > 0, !mail.drawn.isEmpty else { throw LinkFailure("After Clear all the view lists \(mail.summary.text).") }
         try draw("message-agents-cleared", .darkAqua)
+        // The agy chats: a window just opened, one that All agents reaches, and a quiet one with a tick of its own.
+        model.toAll = false
+        model.selection = ["helium-example-1b"]
+        settle(0.3)
+        guard let agents = lists.compactMap({ $0.documentView as? NSTableView }).first(where: { $0 !== list }) else { throw LinkFailure("The agents are no list.") }
+        agents.scroll(NSPoint(x: 0, y: agents.rect(ofRow: 5).minY))
+        try draw("message-agents-agy", .darkAqua)
         mail.showCleared()
         guard mail.summary == listed, mail.hiddenMails == 0 else { throw LinkFailure("Show them lists \(mail.summary.text) and not \(listed.text).") }
         return names

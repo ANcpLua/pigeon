@@ -170,7 +170,7 @@ struct NewWindowRow: View {
 
     private var below: String {
         [window.cwd.isEmpty ? nil : (window.cwd as NSString).lastPathComponent,
-         window.openedAt.map { "opened " + RelativeAge.text(since: $0) }].compactMap(\.self).joined(separator: " · ")
+         window.openedAt.map { "open " + AgentMailAudience.span(Date.now.timeIntervalSince($0)) }].compactMap(\.self).joined(separator: " · ")
     }
 }
 
