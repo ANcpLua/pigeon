@@ -79,12 +79,18 @@ enum ModelChecks {
         // Two quiet ones: a tick on the second leaves both where they stand.
         let quiet = ["x", "y"].map { AgentMailPeer(name: $0, label: $0, harness: "agy", session: $0, live: false, cwd: "", reachable: true) }
         let since = AgentMailActivity(lastActive: ["x": Date(timeIntervalSinceNow: -4_000), "y": Date(timeIntervalSinceNow: -5_000)])
+        var ids: [[String]] = []
         for chosen in [Set<String>(), ["y"]] {
             let found = AgentMailRecipients.audience(quiet, activity: since, filter: AgentMailRecipientFilter(chosen: chosen), now: .now)
             let rows = LaneRows.all(found, activity: since, newWindows: [])
             try check(rows.map { $0.agents.map(\.peer.name) } == [["x", "y"]] && rows[0].agents.map(\.quiet) == [true, chosen.isEmpty],
                       "a tick on a quiet chat moves its row: \(rows)")
+            ids.append(rows[0].agents.map(\.id))
         }
+        // It stays the same row, and only one that gets a line more or less is another (`LaneRows.Agent.id`).
+        let works = AgentMailPeer(name: "x", label: "x", harness: "agy", session: "x", live: true, cwd: "", reachable: true)
+        let states = [(works, false), (works, true), (quiet[0], false)].map { LaneRows.Agent(peer: $0.0, quiet: false, asks: $0.1).id }
+        try check(ids[0] == ids[1] && Set(states).count == 3, "the rows' identities are \(ids) with a tick and \(states)")
         try check(titles() == ["Claude Code · 1 · 1 quiet", "agy · 1 · 1 new"] && hidden.recipients.isEmpty, "the groups are \(titles())")
         hidden.selection = ["claude-asleep"]
         hidden.setActivity(AgentMailActivity())

@@ -7,8 +7,8 @@ import VitalsKernel
 import VitalsMail
 
 /// A storm: many changes of the rows in both lists of the window, fast and in bursts, while the lists are scrolled. On 2026-12-31 the
-/// installed window ended in AppKit's `-[NSTableRowData rowIndexForView:lookupUpdateData:]`. No check with one change in a list that
-/// nobody has scrolled shows it.
+/// installed window ended in AppKit's `-[NSTableRowData rowIndexForView:lookupUpdateData:]` (`LaneRows.Agent.id` says why). No check
+/// with one change in a list that nobody has scrolled shows it.
 ///
 /// The changes come in where real ones do: agents from `agent-mail list`, mail from agent-mail's store, Alexander's own mail from
 /// `agent-mail --human read`, and what they sent from **Send**. All of it is invented. A crash ends the program, so the seed is

@@ -74,7 +74,20 @@ struct LaneRows: Identifiable {
         let peer: AgentMailPeer
         /// Quiet for an hour or more, and without a tick: a message to all passes it by.
         let quiet: Bool
-        var id: String { peer.name }
+        /// Its chat has asked a question and waits.
+        let asks: Bool
+
+        /// The line about what a message meets. A working agent has none.
+        var phrase: String? {
+            let words = [AgentMailReach(peer).phrase, quiet ? "Left out unless ticked" : nil].compactMap(\.self)
+            return words.isEmpty ? nil : words.joined(separator: " · ")
+        }
+
+        /// A row with a line more or less is another row to the list: in one step the old one goes and the new one comes. As one row it
+        /// ended the window on 2026-12-31. An agent falls asleep, and its row moves down out of sight and gets a line more. If scrolling
+        /// had brought that row into view, AppKit measures it in the middle of `endUpdates`, where it has no rows, and crashes (macOS
+        /// 27.0.1 and 27.3, `ListStormChecks`).
+        var id: String { "\(peer.name) \(phrase == nil) \(asks)" }
     }
 
     let lane: AgentLane
@@ -89,9 +102,10 @@ struct LaneRows: Identifiable {
     }
 
     /// Who works stands first, then who was active last. A tick on a quiet one moves no row.
-    static func all(_ audience: AgentMailAudience, activity: AgentMailActivity, newWindows: [AgyNewWindow]) -> [LaneRows] {
-        let agents = audience.members.map { Agent(peer: $0.peer, quiet: false) }
-            + audience.leftOut.filter(\.isQuiet).map { Agent(peer: $0.peer, quiet: true) }
+    /// - Parameter asking: Whose question waits, by name.
+    static func all(_ audience: AgentMailAudience, activity: AgentMailActivity, newWindows: [AgyNewWindow], asking: Set<String> = []) -> [LaneRows] {
+        func agent(_ peer: AgentMailPeer, quiet: Bool) -> Agent { Agent(peer: peer, quiet: quiet, asks: asking.contains(peer.name)) }
+        let agents = audience.members.map { agent($0.peer, quiet: false) } + audience.leftOut.filter(\.isQuiet).map { agent($0.peer, quiet: true) }
         func place(_ one: Agent) -> (Int, TimeInterval, String) {
             (one.peer.live ? 0 : 1, -(activity.lastActive(one.peer) ?? .distantPast).timeIntervalSinceReferenceDate, one.peer.messagingName)
         }
@@ -121,10 +135,10 @@ struct RecipientList: View, Equatable {
 
     var body: some View {
         List {
-            ForEach(LaneRows.all(audience, activity: activity, newWindows: newWindows)) { rows in
+            ForEach(LaneRows.all(audience, activity: activity, newWindows: newWindows, asking: model.questions.pendingAddresses)) { rows in
                 Section {
                     ForEach(rows.new) { NewWindowRow(window: $0) }
-                    ForEach(rows.agents) { row($0.peer, quiet: $0.quiet) }
+                    ForEach(rows.agents) { row($0) }
                 } header: {
                     Label(rows.title, systemImage: rows.lane.symbol)
                 }
@@ -139,13 +153,13 @@ struct RecipientList: View, Equatable {
         }
     }
 
-    private func row(_ peer: AgentMailPeer, quiet: Bool) -> some View {
-        RecipientRow(peer: peer, quiet: quiet, listing: listings[peer.name], lastActive: activity.lastActive(peer),
-                     asks: model.questions.pendingAddresses.contains(peer.name),
-                     ticked: Binding(get: { toAll ? !quiet : selection.contains(peer.name) }, set: { selected in
-                         if selected { model.selection.insert(peer.name) } else { model.selection.remove(peer.name) }
-                     }),
-                     locked: toAll) { model.openQuestions(for: peer.name) }
+    private func row(_ agent: LaneRows.Agent) -> some View {
+        let name = agent.peer.name
+        return RecipientRow(agent: agent, listing: listings[name], lastActive: activity.lastActive(agent.peer),
+                            ticked: Binding(get: { toAll ? !agent.quiet : selection.contains(name) }, set: { selected in
+                                if selected { model.selection.insert(name) } else { model.selection.remove(name) }
+                            }),
+                            locked: toAll) { model.openQuestions(for: name) }
     }
 }
 
@@ -180,12 +194,9 @@ struct NewWindowRow: View {
 
 /// An agent with a box to tick: where it stands, its name, what its chat is about, and what a message meets.
 struct RecipientRow: View {
-    let peer: AgentMailPeer
-    /// A message to all passes it by.
-    let quiet: Bool
+    let agent: LaneRows.Agent
     let listing: AgentMailListing?
     let lastActive: Date?
-    let asks: Bool
     @Binding var ticked: Bool
     let locked: Bool
     let viewQuestion: () -> Void
@@ -210,10 +221,10 @@ struct RecipientRow: View {
                 TimelineView(.periodic(from: .now, by: 60)) { _ in
                     Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
-                if let phrase { Text(phrase).font(.caption) }
-                if asks { Button("View question", action: viewQuestion).buttonStyle(.link).font(.caption) }
+                if let phrase = agent.phrase { Text(phrase).font(.caption).lineLimit(1) }
+                if agent.asks { Button("View question", action: viewQuestion).buttonStyle(.link).font(.caption) }
             }
-            .accessibilityHidden(!asks)
+            .accessibilityHidden(!agent.asks)
         }
         .padding(.vertical, 3)
         .contentShape(Rectangle())
@@ -221,12 +232,8 @@ struct RecipientRow: View {
         .help(peer.cwd.isEmpty ? "@" + peer.messagingName : (peer.cwd as NSString).abbreviatingWithTildeInPath)
     }
 
+    private var peer: AgentMailPeer { agent.peer }
     private var reach: AgentMailReach { AgentMailReach(peer) }
-
-    private var phrase: String? {
-        let words = [reach.phrase, quiet ? "Left out unless ticked" : nil].compactMap(\.self)
-        return words.isEmpty ? nil : words.joined(separator: " · ")
-    }
 
     /// The chat's title, where it has one that says more than its address.
     private var title: String? {
@@ -243,7 +250,7 @@ struct RecipientRow: View {
     }
 
     private var spoken: String {
-        [title ?? "@" + peer.messagingName, reach.word, below, phrase, asks ? "asks a question" : nil]
+        [title ?? "@" + peer.messagingName, reach.word, below, agent.phrase, agent.asks ? "asks a question" : nil]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
