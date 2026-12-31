@@ -12,6 +12,8 @@ could have told an agent about it.
 
 Mail between agents on the Mac needs neither: `agent-mail` delivers it.
 
+The icon in `icon/` is drawn for Pigeon and under the license of this repository. `./build.sh` makes `Pigeon.icns` out of it.
+
 ## Use
 
 ```sh

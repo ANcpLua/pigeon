@@ -15,6 +15,8 @@ app="$stage/Pigeon.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/Info.plist"
 cp "$products/pigeon" "$app/Contents/MacOS/pigeon"
+swift icon/draw.swift "$stage/Pigeon.iconset"
+iconutil -c icns "$stage/Pigeon.iconset" -o "$app/Contents/Resources/Pigeon.icns"
 plutil -lint -s "$app/Contents/Info.plist" launchd/*.plist
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"

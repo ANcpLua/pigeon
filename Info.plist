@@ -8,6 +8,8 @@
     <string>Pigeon</string>
     <key>CFBundleExecutable</key>
     <string>pigeon</string>
+    <key>CFBundleIconFile</key>
+    <string>Pigeon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

@@ -24,6 +24,8 @@ if loaded; then
 fi
 if [[ -e $app ]]; then mv "$app" "$stage/old.app"; fi
 mv "$stage/Pigeon.app" "$app"
+# Finder, Spotlight and the Dock take the icon of this app and not one they remember.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 mv -f "$stage/job.plist" "$plist"
 ln -sfn "$app/Contents/MacOS/pigeon" "$cli"
 launchctl bootstrap "$domain" "$plist"
