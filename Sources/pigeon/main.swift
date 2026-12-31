@@ -108,8 +108,16 @@ case ["window-selftest"]:
     do {
         try AgentMailPanelChecks.run()
         try MailQueuePanelChecks.run()
-        out("PASS  window: agents, message, mail, questions and what is taken back")
+        try ListStormChecks.run()
+        out("PASS  window: agents, message, mail, questions, what is taken back, and a storm of changes in the lists")
     } catch { fail(String(describing: error), 1) }
+case let words where (3...4).contains(words.count) && words.starts(with: ["window-selftest", "storm"]):
+    // pigeon window-selftest storm SEED [SECONDS]: one storm again, or another for longer.
+    guard let seed = UInt64(words[2]), let seconds = words.count == 3 ? ListStormChecks.scene : Double(words[3]) else {
+        fail("a storm takes a seed, and seconds if it shall last longer", 2)
+    }
+    CheckApplication.start()
+    do { try ListStormChecks.run(seeds: [seed], seconds: seconds) } catch { fail(String(describing: error), 1) }
 case let words where words.count == 2 && words[0] == "preview":
     ScrollBars.stay()
     NSApplication.shared.setActivationPolicy(.accessory)
