@@ -6,7 +6,9 @@ it. The link to the cloud is another process and goes on.
 A window that is open during an update stays the old one, because nothing closes it but you. It says so at the top, and
 **Open the new one** there renews it, as do **Messages**, Spotlight and the Dock. A text you began comes along.
 
-The recipients stand on the left, grouped by where they run. Each row has the chat's title, its address, model and
+The recipients stand on the left, grouped by where they run. The chats you named yourself stand together on top, under
+**Renamed**, Claude Code and agy mixed (since 2026-12-31). agent-mail decides who that is: whoever goes by a name and not by
+a number. Each row has the chat's title, its address, model and
 folder, how long it has been idle, and a word with a shape of its own:
 
 | Word | Meaning |
@@ -34,12 +36,16 @@ has one, the heading does not count it as quiet and the line above does not name
 A subagent stands under **Left out** with the reason, and so does an agent that was active within the hour and whose
 address agent-mail has closed. A chat that ended or signed out is not listed.
 
+**Only renamed agents** (since 2026-12-31) writes to every chat under **Renamed** and to nobody else. All others leave the
+list while it is on, and the ticks you gave them come back when you switch it off. The two filters hold there too, and the
+line above the list names whom they leave out. It and **All agents** exclude each other.
+
 Web and cloud chats are not in the list, **All agents** does not write to them, and nothing in the window speaks of it
 (since 2026-12-29). Their mail stands below like any other: **Reply** and **Message @agent** there reach them.
 
-**Message all** above a column in the menu of Vitals, and the red **Message everyone** there, open the window with an
+**Message all** above a column in the menu of Vitals, **Renamed** among them, and the red **Message everyone** there, open the window with an
 empty text and exactly those agents ticked (since 2026-12-29). No filter leaves one of them out, quiet ones
-included. Vitals never names a subagent there. A text you had begun stays and goes to them.
+included. Vitals never names a subagent there, and an agent that works for another one only if you named it. A text you had begun stays and goes to them.
 
 After **Send** the lines under the message name every recipient once, by the name the list shows:
 who reads it now, who was woken, whose mail waits for their next message or at the relay (where a
@@ -49,7 +55,7 @@ and the others still get it. An agent you ticked that has gone out of reach sinc
 nothing, loses its tick and is named under "Left out".
 
 A text you begin is kept. Half a second after a change, while there is text, the
-text, the agents you ticked, **All agents**, **Request a reply**, the two filters and **Send as** are in a file on this
+text, the agents you ticked, **All agents**, **Only renamed agents**, **Request a reply**, the two filters and **Send as** are in a file on this
 Mac that only you can read (`~/Library/Application Support/Vitals/message-draft.json`). Closing the
 window keeps them, and so does an update or a crash. When you open the
 window, the keyboard is at the end of the message's text, so you can type at once. A tick comes back when its agent

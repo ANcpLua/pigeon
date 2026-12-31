@@ -145,11 +145,13 @@ enum AgentMailPanelChecks {
             chat("claude-example-0f", "localOrchestrator-46"),
             chat("neon-example-1a", "localOrchestrator-47", harness="agy"),
             chat("helium-example-1b", "localOrchestrator-48", harness="agy"),
+            chat("claude-example-2a", "map-painter", live=True, title="Paint the example map", model="Opus 5.6"),
+            chat("neon-example-2b", "tide-reader", harness="agy"),
             chat("cloud-example-coordinator", "cloud-07", harness="cloud", reachable=False, cwd="", via="claude.ai", lastCallAt=ago(90)),
             chat("cloud-example-notes", "cloud-08", harness="cloud", reachable=False, cwd="", via="gemini-web", lastCallAt=ago(2900)),
             dict(name="human", label="human", harness="human", session="local", cwd="/example", live=True),
         ]
-        states = {"claude-example-0a": "delivered", "claude-example-0b": "woke", "claude-example-0c": "parked", "neon-example-1a": "woke"}
+        states = {"claude-example-0a": "delivered", "claude-example-0b": "woke", "claude-example-0c": "parked", "neon-example-1a": "woke", "claude-example-2a": "delivered", "neon-example-2b": "woke"}
         if args == ["list", "--json"]:
             out = roster
         elif args == ["--human", "read", "--retain-replies"]:
@@ -172,7 +174,7 @@ enum AgentMailPanelChecks {
         let activity = AgentMailActivity(subagentSessions: ["neon-example-0e"], lastActive: [
             "claude-example-0a": ago(1), "claude-example-0b": ago(12), "claude-example-0c": ago(25),
             "claude-example-0d": ago(5), "neon-example-0e": ago(2), "claude-example-0f": ago(200), "neon-example-1a": ago(20),
-            "helium-example-1b": ago(72), "cloud-example-coordinator": ago(90), "cloud-example-notes": ago(2900),
+            "helium-example-1b": ago(72), "claude-example-2a": ago(1), "neon-example-2b": ago(15), "cloud-example-coordinator": ago(90), "cloud-example-notes": ago(2900),
         ])
         model.refreshRoster()
         try wait { !model.listing && !model.peers.isEmpty }
@@ -271,8 +273,15 @@ enum AgentMailPanelChecks {
         model.selection = ["helium-example-1b"]
         settle(0.3)
         guard let agents = lists.compactMap({ $0.documentView as? NSTableView }).first(where: { $0 !== list }) else { throw LinkFailure("The agents are no list.") }
-        agents.scroll(NSPoint(x: 0, y: agents.rect(ofRow: 5).minY))
+        agents.scroll(NSPoint(x: 0, y: agents.rect(ofRow: 8).minY))
         try draw("message-agents-agy", .darkAqua)
+        // Only the chats with a name of their own, Claude Code and agy together.
+        model.toNamed = true
+        try draw("message-agents-renamed", .darkAqua)
+        guard Set(model.recipients.map(\.messagingName)) == ["map-painter", "tide-reader"] else {
+            throw LinkFailure("Only renamed agents writes to \(model.recipients.map(\.messagingName)).")
+        }
+        model.toNamed = false
         mail.showCleared()
         guard mail.summary == listed, mail.hiddenMails == 0 else { throw LinkFailure("Show them lists \(mail.summary.text) and not \(listed.text).") }
         return names

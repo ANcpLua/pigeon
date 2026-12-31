@@ -122,7 +122,11 @@ final class AgentMailModel: ObservableObject {
     }
     @Published private(set) var inbox: [InboxRow] = []
     @Published var selection: Set<String> = [] { didSet { draftChanged() } }
-    @Published var toAll = false { didSet { draftChanged() } }
+    @Published var toAll = false { didSet { if toAll, toNamed { toNamed = false }; draftChanged() } }
+    /// To every chat that Alexander named, and to nobody else. The others leave the list and keep their ticks.
+    @Published var toNamed = false { didSet { if toNamed, toAll { toAll = false }; keepSelectionToRecipients(); draftChanged() } }
+    /// Nobody is ticked by hand.
+    var toEverybody: Bool { toAll || toNamed }
     @Published var requestReply = false { didSet { draftChanged() } }
     /// The message's text, for the views that show it. The page does not observe it, so a letter does not draw the page.
     let text = ComposeText()
@@ -195,6 +199,7 @@ final class AgentMailModel: ObservableObject {
             let begun = found.restored
             draft = begun.text
             toAll = begun.toAll
+            toNamed = begun.toNamed
             requestReply = begun.requestReply
             skipSubagents = begun.skipSubagents
             skipQuiet = begun.skipQuiet
@@ -208,7 +213,7 @@ final class AgentMailModel: ObservableObject {
     var composed: ComposeDraft {
         // A text that the window put there and nobody touched is not begun: its button puts it there again.
         if let prefilled, draft == prefilled, replyingTo == nil { return ComposeDraft(text: "") }
-        let whole = ComposeDraft(text: draft, recipients: selection.union(awaited).sorted(), toAll: toAll,
+        let whole = ComposeDraft(text: draft, recipients: selection.union(awaited).sorted(), toAll: toAll, toNamed: toNamed,
                                  requestReply: requestReply, skipSubagents: skipSubagents, skipQuiet: skipQuiet,
                                  signed: mode == .signed, replyID: replyingTo?.message.replyID ?? awaitedReply)
         return replyingTo != nil || awaitedReply != nil ? whole.replyOnly : whole
@@ -271,6 +276,7 @@ final class AgentMailModel: ObservableObject {
     }
 
     private func keepSelectionToRecipients() {
+        guard !toNamed else { return }
         let settled = ComposeDraft.settle(ticked: selection, awaited: awaited, offered: Set(recipients.map(\.name)))
         if settled.awaited != awaited { awaited = settled.awaited }
         if settled.ticked != selection { selection = settled.ticked }
@@ -350,6 +356,7 @@ final class AgentMailModel: ObservableObject {
 
     private func tickOnly(_ names: [String]) {
         toAll = false
+        toNamed = false
         chosen = Set(names)
         selection = []
         // The list may not offer an agent yet: its tick comes with the roster.
@@ -363,7 +370,7 @@ final class AgentMailModel: ObservableObject {
 
     /// What the message meets, while it goes to one agent.
     var contact: (name: String, state: MailContact)? {
-        guard replyingTo == nil, !toAll, selection.count == 1 || selection.isEmpty && chosen.count == 1,
+        guard replyingTo == nil, !toEverybody, selection.count == 1 || selection.isEmpty && chosen.count == 1,
               let name = selection.first ?? chosen.first, let peer = peers.first(where: { $0.name == name }) else { return nil }
         let listing = peer.harnessKind == .claude ? listings[name] : nil
         let cold = listing?.cache.flatMap { cache -> (idle: TimeInterval, tokens: Int)? in
@@ -414,22 +421,22 @@ final class AgentMailModel: ObservableObject {
         peers.filter { $0.live && $0.name != "human" }
     }
     /// Who Compose lists and "All agents" writes to: every inbox on this Mac but `@human` that agent-mail can deliver to,
-    /// within the filters, and who is left out and why. Unlike a broadcast, this reaches idle agents too, one
+    /// within the filters, and who is left out and why. "Only renamed agents" is the same among the named ones. Unlike a broadcast, this reaches idle agents too, one
     /// direct mail each.
     /// Web and cloud chats are not there, and nothing says so: Alexander does not want to see them ignored (2026-12-29).
     /// One that a text goes to is there all the same: from **Message** at a mail, a line of a checklist, or a begun text that came back.
     /// So is a quiet one with a tick: the two filters are about "All agents" (Alexander, 2026-12-04).
     var audience: AgentMailAudience {
         AgentMailRecipients.audience(peers, activity: activity,
-                                     filter: AgentMailRecipientFilter(skipSubagents: skipSubagents, skipQuiet: skipQuiet,
-                                                                      skipWeb: true, chosen: toAll ? [] : chosen.union(selection).union(awaited)),
+                                     filter: AgentMailRecipientFilter(skipSubagents: skipSubagents, skipQuiet: skipQuiet, skipWeb: true,
+                                                                      onlyNamed: toNamed, chosen: toEverybody ? [] : chosen.union(selection).union(awaited)),
                                      now: .now)
     }
     var recipients: [AgentMailPeer] { audience.members.map(\.peer) }
     var canSend: Bool {
         !sending && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (prefilledIsWhole || draft != prefilled)
             && draft.utf8.count <= 16_000
-            && (replyingTo != nil || (toAll ? !recipients.isEmpty : !selection.isEmpty))
+            && (replyingTo != nil || (toEverybody ? !recipients.isEmpty : !selection.isEmpty))
     }
 
     /// The mail that is on its way has changed: what is no longer there was read.
@@ -712,7 +719,7 @@ final class AgentMailModel: ObservableObject {
         guard canSend else { return }
         let text = draft
         let reply = replyingTo
-        let all = toAll
+        let all = toEverybody
         let requested = requestReply
         let audience = self.audience
         let reachable = audience.members.map(\.peer.name)
@@ -1199,8 +1206,11 @@ private struct AgentMailBrowser: View {
                 // On one line over both columns: stacked over the agents, they left no room to see two of them.
                 if model.replyingTo == nil {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) { choices }
-                        VStack(alignment: .leading, spacing: 4) { choices }
+                        HStack(spacing: 16) { whom; filters }
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 16) { whom }
+                            HStack(spacing: 16) { filters }
+                        }
                     }
                     .disabled(model.sending)
                 }
@@ -1215,24 +1225,27 @@ private struct AgentMailBrowser: View {
                         } else {
                             if let error = model.listError { Text(error).foregroundStyle(.red) }
                             let audience = model.audience
+                            let all = model.toNamed ? "Only renamed agents" : "All agents"
                             // Above the list, where it shows without scrolling; the reasons stand in the list.
                             if !audience.leftOut.isEmpty {
-                                Label("All agents leaves out \(audience.leftOut.count): "
+                                Label("\(all) leaves out \(audience.leftOut.count): "
                                       + audience.leftOut.map { "@" + $0.peer.messagingName }.joined(separator: ", "),
                                       systemImage: "nosign")
                                     .font(.callout).lineLimit(1)
-                                    .accessibilityLabel("All agents leaves out: " + audience.leftOut.map {
+                                    .accessibilityLabel("\(all) leaves out: " + audience.leftOut.map {
                                         "@\($0.peer.messagingName), \($0.reason(now: .now))"
                                     }.joined(separator: "; "))
                             }
-                            if audience.members.isEmpty, audience.leftOut.isEmpty, model.newWindows.isEmpty {
+                            // A chat that has not begun has no name.
+                            let newWindows = model.toNamed ? [] : model.newWindows
+                            if audience.members.isEmpty, audience.leftOut.isEmpty, newWindows.isEmpty {
                                 Text(model.listing ? "Loading agents…" : "No agents match.").foregroundStyle(.secondary)
                                 Spacer()
                             } else {
                                 Text("Can be reached · \(audience.members.count + audience.leftOut.count(where: \.isQuiet))")
                                     .font(.callout).foregroundStyle(.secondary)
-                                RecipientList(audience: audience, newWindows: model.newWindows, listings: model.listings,
-                                              activity: model.activity, toAll: model.toAll, selection: model.selection, model: model)
+                                RecipientList(audience: audience, newWindows: newWindows, listings: model.listings,
+                                              activity: model.activity, toAll: model.toEverybody, selection: model.selection, model: model)
                                     .equatable()
                             }
                         }
@@ -1274,8 +1287,14 @@ private struct AgentMailBrowser: View {
     }
 
     @ViewBuilder
-    private var choices: some View {
+    private var whom: some View {
         Toggle("All agents", isOn: $model.toAll)
+        Toggle("Only renamed agents", isOn: $model.toNamed)
+            .help("Write to every chat you named, and to nobody else")
+    }
+
+    @ViewBuilder
+    private var filters: some View {
         Toggle("Ignore subagents", isOn: $model.skipSubagents)
             .font(.callout)
         Toggle("Ignore agents on this Mac without a response for 60 min or more", isOn: $model.skipQuiet)

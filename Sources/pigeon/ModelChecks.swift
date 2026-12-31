@@ -38,6 +38,9 @@ enum ModelChecks {
         if args[0] == "list":
             out = [dict(name="claude-asleep", address="localWorker-42", label="Asleep", harness="claude", session="s1", cwd="/example/project",
                         live=False, reachable=True, parked=True, ref="a00001")]
+            if (root/"named").exists():
+                out += [dict(name="helium-example", address="map-painter", label="", harness="agy", session="n1", cwd="", live=True, reachable=True),
+                        dict(name="claude-example", address="Tide", label="", harness="claude", session="n2", cwd="", live=False, reachable=True, idleSeconds=300)]
         elif args[:2] == ["--human", "read"]:
             out = [{"from": "worker", "text": "question", "reply_id": "r1"}]
             if not (root/"read").exists():
@@ -96,6 +99,26 @@ enum ModelChecks {
         await hidden.readNewWindows()
         try check(hidden.newWindows.isEmpty, "a window whose chat has begun still stands as new")
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -1_200)], ofItemAtPath: file.path)
+
+        // The chats that Alexander named stand together on top, Claude Code and agy mixed. "Only renamed agents" writes to
+        // them alone, the others leave the list without a word, and a tick on one of those is there again afterwards.
+        try Data().write(to: root.appendingPathComponent("named"))
+        hidden.selection = ["claude-asleep"]
+        hidden.refreshRoster()
+        try await wait("the named chats") { !hidden.listing && hidden.peers.count == 3 }
+        hidden.toAll = true
+        try check(titles() == ["Renamed · 2", "Claude Code · 1"], "the named chats stand in \(titles())")
+        hidden.toNamed = true
+        hidden.draft = "Go on"
+        hidden.setActivity(AgentMailActivity(lastActive: ["n1": .now, "n2": .now]))
+        try check(!hidden.toAll && Set(hidden.recipients.map(\.messagingName)) == ["map-painter", "Tide"] && hidden.canSend
+                      && titles() == ["Renamed · 2"] && hidden.audience.leftOut.isEmpty && hidden.composed.toNamed,
+                  "Only renamed agents writes to \(hidden.recipients.map(\.messagingName)) and lists \(titles())")
+        hidden.toNamed = false
+        try check(hidden.selection == ["claude-asleep"], "a tick is gone after Only renamed agents: \(hidden.selection)")
+        hidden.draft = ""
+        hidden.selection = []
+        try FileManager.default.removeItem(at: root.appendingPathComponent("named"))
 
         let first = open()
         first.refreshRoster()

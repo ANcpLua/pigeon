@@ -23,13 +23,14 @@ extension AgentMailReach {
     }
 }
 
-/// Where a chat runs. The list is sorted by it.
+/// Where a chat runs, or that Alexander named it. The list is sorted by it, and the named ones stand on top.
 enum AgentLane: String, CaseIterable, Identifiable {
-    case claudeCode, agy, claudeWeb, geminiWeb, other
+    case renamed, claudeCode, agy, claudeWeb, geminiWeb, other
 
     var id: String { rawValue }
 
     init(_ peer: AgentMailPeer) {
+        guard !peer.isNamed else { self = .renamed; return }
         switch peer.harnessKind {
         case .claude: self = .claudeCode
         case .agy: self = .agy
@@ -40,6 +41,7 @@ enum AgentLane: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .renamed: "Renamed"
         case .claudeCode: "Claude Code"
         case .agy: "agy"
         case .claudeWeb: "claude.ai"
@@ -50,6 +52,7 @@ enum AgentLane: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .renamed: "tag"
         case .claudeCode: "terminal"
         case .agy: "sparkles"
         case .claudeWeb: "cloud"
@@ -69,7 +72,7 @@ extension AgentMailAudience.LeftOut {
 struct LaneRows: Identifiable {
     struct Agent: Identifiable {
         let peer: AgentMailPeer
-        /// "All agents" does not write to it, and it has no tick.
+        /// Quiet for an hour or more, and without a tick: a message to all passes it by.
         let quiet: Bool
         var id: String { peer.name }
     }
@@ -105,6 +108,7 @@ struct RecipientList: View, Equatable {
     let newWindows: [AgyNewWindow]
     let listings: [String: AgentMailListing]
     let activity: AgentMailActivity
+    /// The message goes to everybody it can in this list, so nobody is ticked by hand.
     let toAll: Bool
     let selection: Set<String>
     /// Not observed: only the ticks and **View question** use it.
@@ -177,7 +181,7 @@ struct NewWindowRow: View {
 /// An agent with a box to tick: where it stands, its name, what its chat is about, and what a message meets.
 struct RecipientRow: View {
     let peer: AgentMailPeer
-    /// "All agents" does not write to it.
+    /// A message to all passes it by.
     let quiet: Bool
     let listing: AgentMailListing?
     let lastActive: Date?
@@ -220,7 +224,7 @@ struct RecipientRow: View {
     private var reach: AgentMailReach { AgentMailReach(peer) }
 
     private var phrase: String? {
-        let words = [reach.phrase, quiet ? "All agents leaves it out" : nil].compactMap(\.self)
+        let words = [reach.phrase, quiet ? "Quiet: left out unless ticked" : nil].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
