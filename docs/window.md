@@ -152,9 +152,10 @@ defaults delete dev.ancplua.pigeon AnswerNotRead      # the words from the start
 
 On a test queue the buttons empty the invented lists and write to nobody.
 
-A row calls a chat by the name agents write to, which is its number on this Mac
-(`@localWorker-35`) or a web chat's `@cloud-17`, as agent-mail's own list does. The opened mail
-adds the chat's other name below: its session's name, or the web chat's own.
+A row calls a chat by the name agents write to, as agent-mail's own list does: the name you gave it
+(`@dino`, since 2026-12-31), else its number on this Mac (`@localWorker-35`), or a web chat's `@cloud-17`.
+While two chats have the same name, both show their numbers. The opened mail adds the chat's other name
+below: its number beside your name for it, else its session's name, or the web chat's own.
 
 Select a mail to read it. The right half names sender, recipient and time, says in a sentence
 where the mail is, and shows the text, which you can select or take with **Copy text**. That is
