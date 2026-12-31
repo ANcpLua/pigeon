@@ -224,7 +224,7 @@ struct RecipientRow: View {
     private var reach: AgentMailReach { AgentMailReach(peer) }
 
     private var phrase: String? {
-        let words = [reach.phrase, quiet ? "Quiet: left out unless ticked" : nil].compactMap(\.self)
+        let words = [reach.phrase, quiet ? "Left out unless ticked" : nil].compactMap(\.self)
         return words.isEmpty ? nil : words.joined(separator: " · ")
     }
 
