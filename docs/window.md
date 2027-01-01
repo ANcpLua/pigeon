@@ -13,17 +13,17 @@ folder, how long it has been idle, and a word with a shape of its own:
 
 | Word | Meaning |
 | --- | --- |
-| ▶ **Works** | it is in a turn and reads a message with its next step |
-| 🔔 **Asleep**, *Mail wakes it* | a message starts a turn |
-| 🌙 **Asleep**, *Reads it with its next message* | nothing wakes it, such as a session of Claude.app. It is not dead |
-| ☁ **Cloud** | a web or cloud chat, which reads its mail at its next turn there. It stands here only while you write to it about a mail |
-| 💬 **New** | **New chat**, an agy window that was just opened, with its folder and how long it is open (since 2026-12-30). It has no box to tick: agy gives a chat its address with the first message, so write that in its own window, and mail reaches it after that |
+| ▶ **Works** | in a turn, and reads a message with the next step |
+| 🔔 **Asleep**, *Mail wakes them* | a message starts a turn |
+| 🌙 **Asleep**, *Reads it with their next message* | nothing wakes them, such as a session of Claude.app. They are not dead |
+| ☁ **Cloud** | a web or cloud chat, who reads their mail at the next turn there. They stand here only while you write to them about a mail |
+| 💬 **New** | **New chat**, an agy window that was just opened, with its folder and how long it is open (since 2026-12-30). It has no box to tick: agy gives a chat its address with the first message, so write that in the chat's own window, and mail reaches them after that |
 
 Select one or several, or choose
 **All agents**, which mails each agent under **Can be reached** directly, idle ones included, unless a filter leaves it out.
-The number there counts the agents that agent-mail can deliver to, so no **New chat**, and each row says how the mail gets to
-it: a working agent reads it at its next step, **Mail wakes it** for an idle one with a waiter,
-and **Reads it with its next message** for an idle one that nothing wakes, such as a session of
+The number there counts the agents that agent-mail can deliver to, so no **New chat**, and each row says how the mail gets
+there: a working agent reads it at the next step, **Mail wakes them** for an idle one with a waiter,
+and **Reads it with their next message** for an idle one that nothing wakes, such as a session of
 Claude.app. Two filters, both on at first, decide who else is left out:
 **Ignore subagents** leaves out agy chats that run as another chat's subagent, and
 **Ignore agents on this Mac without a response for 60 min or more** leaves out agents whose last
@@ -52,7 +52,7 @@ who reads it now, who was woken, whose mail waits for their next message or at t
 message sent as **Me** arrives as peer mail only, which the same sentence says), who refused it and
 why, and whom the message did not go to. An agent that refuses the mail is named under "Not sent"
 and the others still get it. An agent you ticked that has gone out of reach since gets
-nothing, loses its tick and is named under "Left out".
+nothing, loses the tick and is named under "Left out".
 
 A text you begin is kept. Half a second after a change, while there is text, the
 text, the agents you ticked, **All agents**, **Only renamed agents**, **Request a reply**, the two filters and **Send as** are in a file on this
@@ -73,7 +73,7 @@ for example a request that nobody answered within a day or that its recipient cl
 - **Me**, chosen when Pigeon starts without a draft, asks for Touch ID or your login password when you press **Send**. macOS shows that
   prompt; it shows how your message begins and the recipient, or how many there are. Your confirmation lets the Mac's Secure Enclave sign the text,
   the recipients and the time, once for all recipients. agent-mail checks the signature when an agent reads the
-  mail and then tells it that this is your own word, as if you had typed it in its chat. An agent can press the
+  mail and then tells them that this is your own word, as if you had typed it in their chat. An agent can press the
   button, but not confirm the prompt: refuse one you did not start. If you cancel, nothing is sent and the draft stays.
   **Stop asking** beside that line ends the question (since 2026-12-29): macOS asks once more, and until this Mac restarts
   every message as **Me** goes out at once, also after Pigeon was closed or updated. A red line says so for as long as it
@@ -94,7 +94,8 @@ that is being read, a mail that is being taken back. When somebody did not get y
 and says so.
 
 An app that `open` starts from an agent's shell has that chat's environment, and agent-mail refuses it your mailbox and
-your name. So an agent opens the window with **Messages** in Vitals.
+your name. So an agent opens the window with **Messages** in Vitals, or with
+`env -i HOME="$HOME" /usr/bin/open -a Pigeon`, which hands nothing on.
 
 **Request a reply** tracks the request until the recipient answers or it expires.
 Incoming messages appear under **For you** in the list below. **Lock window in front** keeps the window in front of other apps.
@@ -138,7 +139,7 @@ out as peer mail, or as **Me** while you have turned macOS' question off with **
   their **Wake** is gone.
 - **Not read yet**: **Answer 5 agents** writes once to each sender of the mail in that list that can still be reached. The
   answer says that you have read it and its recipient has not, and asks an agent that can be closed or has no task to
-  reply with its name, which the answer tells it, and the command that ends its chat. The mail stays where it is. The button comes back for newer mail,
+  reply with their name, which the answer tells them, and the command that ends their chat. The mail stays where it is. The button comes back for newer mail,
   and for all of it when the window is opened again.
 
 **Clear all** beside the counts empties the whole view with one click. Nobody gets an answer, no mail is taken back, and each
@@ -147,7 +148,7 @@ are hidden, and **Show them** lists them again. The number on **Messages** in Vi
 comes back with them. `pigeon queue` still has them all. A request somebody sent you goes on waiting for its answer.
 
 In your own terminal `pigeon answer for-you`, `pigeon answer not-read`, `pigeon clear from-you` and `pigeon clear all` do the same while the
-window is closed. In an agent's shell agent-mail refuses the two answers, because a chat writes as itself. Other words need no
+window is closed. In an agent's shell agent-mail refuses the two answers, because a chat writes under their own name. Other words need no
 build; `{name}` becomes the agent's name:
 
 ```sh
@@ -209,13 +210,13 @@ The line quotes nothing, because under your signature another agent's words woul
 Nothing goes out before you press **Send**, and a message you had begun there stays and goes to that agent. Beside the
 button stands what a message meets, and **Message agents** says it again above **Send**:
 
-- **Working** or **Idle**: it reads the message at its next step, or the message wakes it.
-- **Cold**: the message wakes it too, and it reads its whole context again at full price. The line
-  says for how long it has been idle and about how many tokens that is.
-- **Idle, and nothing wakes it**, or a **web or cloud chat**: it reads the message with its next turn.
-- **Ended**: agent-mail takes no mail for it. If no process has a Claude Code session open
+- **Working** or **Idle**: they read the message at their next step, or the message wakes them.
+- **Cold**: the message wakes them too, and they read their whole context again at full price. The line
+  says for how long they have been idle and about how many tokens that is.
+- **Idle, and nothing wakes them**, or a **web or cloud chat**: they read the message with their next turn.
+- **Ended**: agent-mail takes no mail for them. If no process has a Claude Code session open
   and this Mac still has its conversation, **Copy reopen command** stands in the button's place. Run the command in a
-  terminal; once the session is back, you can message it.
+  terminal; once the session is back, you can message them.
 - **No longer there**, or not reachable: the line says so and there is no button.
 
 Where a list or a text has more than fits, its scroll bar is there all the time and can be dragged, whatever macOS is set to

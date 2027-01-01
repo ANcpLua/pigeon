@@ -422,7 +422,7 @@ final class MailQueueModel: ObservableObject {
         } catch {
             guard isOpen, contactInbox == inbox else { return nil }
             contact = nil
-            contactProblem = "agent-mail did not say how it is: \(error.localizedDescription)"
+            contactProblem = "agent-mail did not say how they are: \(error.localizedDescription)"
             return nil
         }
     }
@@ -725,7 +725,7 @@ struct MailQueueView: View {
             }
             if let focus = model.focus {
                 HStack(spacing: 8) {
-                    Label("Only the mail of \(focus.name): what waits for it and what it sent.",
+                    Label("Only the mail of \(focus.name): what waits for them and what they sent.",
                           systemImage: "line.3.horizontal.decrease.circle")
                         .font(.callout)
                     Spacer()
@@ -865,7 +865,7 @@ struct MailQueueView: View {
             return "The archive is empty. Unread mail of a chat that ended comes here a day after its end."
         }
         if let focus = model.focus {
-            return "No mail waits for \(focus.name), and none it sent is unread or unanswered."
+            return "No mail waits for \(focus.name), and none they sent is unread or unanswered."
         }
         if let cleared = model.cleared { return "Nothing new since \(cleared.at.formatted(date: .omitted, time: .shortened))." }
         return "No mail is on its way."

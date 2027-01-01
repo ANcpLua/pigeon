@@ -159,7 +159,7 @@ struct SentMailItem: View {
             if model.waking == mail.id {
                 Text("Waking…").font(.caption).padding(.leading, 26)
             } else if model.waking == nil, model.canWake.contains(mail.id) {
-                MailQueueButton("Wake", help: "Starts the sleeping chats that have not read this. Each reads its conversation again.") {
+                MailQueueButton("Wake", help: "Starts the sleeping chats that have not read this. Each reads their conversation again.") {
                     model.wake(mail)
                 }
                 .padding(.leading, 26)

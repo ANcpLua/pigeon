@@ -631,7 +631,7 @@ enum AgentMailPanelChecks {
                                                          "closed": now.addingTimeInterval(-5 * 60)]))
         guard names().isEmpty,
               leftOut() == ["first: quiet for 60 min", "second: subagent",
-                            "closed: idle, and agent-mail has closed its address",
+                            "closed: idle, and agent-mail has closed their address",
                             "idle: no response seen", "parked: no response seen"] else {
             throw LinkFailure("A subagent or an agent quiet for 60 minutes was listed, or an agent out of reach was not named: \(names()) \(leftOut())")
         }

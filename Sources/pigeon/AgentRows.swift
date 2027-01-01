@@ -177,7 +177,7 @@ struct NewWindowRow: View {
             TimelineView(.periodic(from: .now, by: 60)) { _ in
                 Text(below).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
-            Text("Write its first message in its own window. Mail reaches it after that").font(.caption)
+            Text("Write the first message in that window. Mail reaches them after that").font(.caption)
         }
         // Under the names, which stand beside their boxes.
         .padding(.leading, 24)

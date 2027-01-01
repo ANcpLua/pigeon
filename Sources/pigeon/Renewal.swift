@@ -34,10 +34,13 @@ final class Renewal: ObservableObject {
         return isDue
     }
 
-    /// Waits for this program's end, at most ten seconds, and then does the rest.
+    /// Waits for this program's end, at most ten seconds, and then does the rest. `open` hands its environment on. An agent
+    /// had opened a window from a shell on 2027-01-01, and agent-mail took Alexander's window for that chat; a renewal
+    /// would have kept it so.
     nonisolated static func after(_ pid: pid_t, run words: [String]) -> Process {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        shell.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin"]
         shell.arguments = ["-c", "for i in $(seq 100); do kill -0 \(pid) 2>/dev/null || exec \"$@\"; sleep 0.1; done", "sh"] + words
         return shell
     }
@@ -87,16 +90,19 @@ enum RenewalChecks {
         try FileManager.default.moveItem(at: newer, to: program)
         try check(renewal.look() && renewal.isDue, "a newer program is not noticed")
 
-        // The new one opens after the old one has ended, and not before.
+        // The new one opens after the old one has ended, and not before, and knows of no chat that started the old one.
+        setenv("CLAUDE_CODE_SESSION_ID", "invented", 1)
+        defer { unsetenv("CLAUDE_CODE_SESSION_ID") }
         let old = Process(), opened = directory.appendingPathComponent("renewal-opened")
         old.executableURL = URL(fileURLWithPath: "/bin/sleep")
         old.arguments = ["0.6"]
         try old.run()
-        let helper = Renewal.after(old.processIdentifier, run: ["/usr/bin/touch", opened.path])
+        let helper = Renewal.after(old.processIdentifier, run: ["/bin/sh", "-c", "env > \"$0\"", opened.path])
         try helper.run()
         try await Task.sleep(for: .milliseconds(200))
         try check(!FileManager.default.fileExists(atPath: opened.path), "the new one opens while the old one runs")
         for _ in 0..<150 where helper.isRunning { try await Task.sleep(for: .milliseconds(20)) }
         try check(FileManager.default.fileExists(atPath: opened.path) && helper.terminationStatus == 0, "the new one does not open after the old one")
+        try check(!String(contentsOf: opened, encoding: .utf8).contains("CLAUDE_CODE_SESSION_ID"), "the new one gets a chat's environment")
     }
 }

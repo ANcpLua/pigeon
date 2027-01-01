@@ -464,8 +464,8 @@ final class AgentMailModel: ObservableObject {
             waking = nil
             let missed = asked.filter { one in !woken.contains { $0.name == one.name } }.map { "@" + $0.messagingName }
             delivery = missed.isEmpty ? "Told to start: " + woken.map { "@" + $0.messagingName }.joined(separator: ", ")
-                    + ". “From you” says when it has read your message."
-                : "Could not wake \(missed.joined(separator: ", ")). The message waits there. Write in that chat to start it."
+                    + ". “From you” says when they have read your message."
+                : "Could not wake \(missed.joined(separator: ", ")). The message waits there. Write in that chat to wake them."
         }
     }
 
